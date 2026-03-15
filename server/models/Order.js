@@ -1,0 +1,44 @@
+const mongoose = require('mongoose');
+
+const orderItemSchema = new mongoose.Schema({
+  menuItemId: { type: mongoose.Schema.Types.ObjectId, ref: 'MenuItem', required: true },
+  name: { type: String, required: true },
+  price: { type: Number, required: true },
+  quantity: { type: Number, required: true, min: 1 },
+  notes: { type: String, default: '' },
+  status: { type: String, enum: ['pending', 'preparing', 'ready', 'served'], default: 'pending' },
+});
+
+const orderSchema = new mongoose.Schema({
+  orderNumber: { type: String, unique: true },
+  tableId: { type: mongoose.Schema.Types.ObjectId, ref: 'Table', required: true },
+  tableNumber: { type: Number, required: true },
+  bookingId: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', default: null },
+  clientId: { type: mongoose.Schema.Types.ObjectId, ref: 'Client', default: null },
+  items: [orderItemSchema],
+  subtotal: { type: Number, default: 0 },
+  tax: { type: Number, default: 0 },
+  discount: { type: Number, default: 0 },
+  total: { type: Number, default: 0 },
+  status: {
+    type: String,
+    enum: ['active', 'preparing', 'served', 'bill-requested', 'completed', 'cancelled'],
+    default: 'active',
+  },
+  paymentStatus: { type: String, enum: ['pending', 'paid', 'refunded'], default: 'pending' },
+  paymentMethod: { type: String, enum: ['cash', 'card', 'upi', 'razorpay'], default: 'cash' },
+  razorpayOrderId: { type: String, default: '' },
+  razorpayPaymentId: { type: String, default: '' },
+  notes: { type: String, default: '' },
+  servedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
+}, { timestamps: true });
+
+orderSchema.pre('save', async function (next) {
+  if (this.isNew && !this.orderNumber) {
+    const count = await mongoose.model('Order').countDocuments();
+    this.orderNumber = `ORD-${String(count + 1).padStart(4, '0')}`;
+  }
+  next();
+});
+
+module.exports = mongoose.model('Order', orderSchema);
