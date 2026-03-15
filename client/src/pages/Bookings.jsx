@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../utils/api';
 import Modal from '../components/ui/Modal';
-import Badge from '../components/ui/Badge';
+import { Badge } from '../components/ui/badge';
 import toast from 'react-hot-toast';
 import { Plus, CalendarDays, Clock, Users, Phone, Pencil, Trash2, RefreshCw } from 'lucide-react';
 

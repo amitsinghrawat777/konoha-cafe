@@ -6,6 +6,7 @@ const tableSchema = new mongoose.Schema({
   capacity: { type: Number, required: true, default: 4 },
   status: { type: String, enum: ['free', 'occupied', 'booked', 'reserved'], default: 'free' },
   shape: { type: String, enum: ['round', 'square', 'rectangle'], default: 'square' },
+  floor: { type: String, default: 'floor-1' },
   position: {
     x: { type: Number, default: 0 },
     y: { type: Number, default: 0 },

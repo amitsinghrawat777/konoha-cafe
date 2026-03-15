@@ -14,6 +14,7 @@ const FloorMapEdit  = lazy(() => import('./pages/FloorMapEdit'));
 const Orders        = lazy(() => import('./pages/Orders'));
 const Menu          = lazy(() => import('./pages/Menu'));
 const Clients       = lazy(() => import('./pages/Clients'));
+const ClientDetail  = lazy(() => import('./pages/ClientDetail'));
 const MyRestaurant  = lazy(() => import('./pages/MyRestaurant'));
 const Reservations  = lazy(() => import('./pages/Reservations'));
 const Settings      = lazy(() => import('./pages/Settings'));
@@ -69,8 +70,9 @@ function AppRoutes() {
         <Route path="menu"        element={<Suspense fallback={<PageLoader />}><Menu /></Suspense>} />
 
         {/* ── MANAGE ── */}
-        <Route path="clients"       element={<Suspense fallback={<PageLoader />}><Clients /></Suspense>} />
-        <Route path="my-restaurant" element={<Suspense fallback={<PageLoader />}><MyRestaurant /></Suspense>} />
+        <Route path="clients"           element={<Suspense fallback={<PageLoader />}><Clients /></Suspense>} />
+        <Route path="clients/:id"       element={<Suspense fallback={<PageLoader />}><ClientDetail /></Suspense>} />
+        <Route path="my-restaurant"     element={<Suspense fallback={<PageLoader />}><MyRestaurant /></Suspense>} />
         <Route path="reservations"  element={<Suspense fallback={<PageLoader />}><Reservations /></Suspense>} />
 
         {/* ── SYSTEM ── */}

@@ -38,6 +38,7 @@ app.use((req, res, next) => {
 // Routes
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/tables', require('./routes/tables'));
+app.use('/api/floors', require('./routes/floors'));
 app.use('/api/bookings', require('./routes/bookings'));
 app.use('/api/menu', require('./routes/menu'));
 app.use('/api/orders', require('./routes/orders'));

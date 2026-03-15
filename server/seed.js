@@ -2,6 +2,7 @@ require('dotenv').config();
 const connectDB = require('./config/db');
 const User = require('./models/User');
 const Table = require('./models/Table');
+const Floor = require('./models/Floor');
 const MenuItem = require('./models/MenuItem');
 const Employee = require('./models/Employee');
 const Client = require('./models/Client');
@@ -9,8 +10,19 @@ const Client = require('./models/Client');
 const seed = async () => {
   await connectDB();
   console.log('Seeding database...');
-  await Promise.all([User.deleteMany(), Table.deleteMany(), MenuItem.deleteMany(), Employee.deleteMany(), Client.deleteMany()]);
+  await Promise.all([User.deleteMany(), Table.deleteMany(), MenuItem.deleteMany(), Employee.deleteMany(), Client.deleteMany(), Floor.deleteMany()]);
   await User.create({ name: 'Admin', email: 'admin@konohacafe.com', password: 'admin123', role: 'admin' });
+
+  // Create default floor with zones
+  await Floor.create({
+    name: 'Ground Floor', key: 'floor-1', order: 0,
+    zones: [
+      { key: 'window',  label: 'Window Area',  x: 16, y: 16, w: 560, h: 100, color: '#fefce8' },
+      { key: 'main',    label: 'Main Hall',    x: 16, y: 130, w: 360, h: 230, color: '#f0fdf4' },
+      { key: 'private', label: 'Private Room', x: 16, y: 374, w: 360, h: 110, color: '#faf5ff' },
+      { key: 'bar',     label: 'Bar Section',  x: 390, y: 130, w: 295, h: 354, color: '#fff7ed' },
+    ],
+  });
   const tableData = [
     { number: 1, capacity: 2, shape: 'round', position: { x: 80, y: 80 }, section: 'window' },
     { number: 2, capacity: 2, shape: 'round', position: { x: 200, y: 80 }, section: 'window' },

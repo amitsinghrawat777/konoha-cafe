@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../utils/api';
 import Modal from '../components/ui/Modal';
-import Badge from '../components/ui/Badge';
+import { Badge } from '../components/ui/badge';
 import toast from 'react-hot-toast';
-import { Plus, Search, Pencil, Trash2, Phone, Mail, Crown, TrendingUp } from 'lucide-react';
+import { Plus, Search, Pencil, Trash2, Phone, Mail, Crown, ExternalLink } from 'lucide-react';
 
 const defaultForm = { name: '', phone: '', email: '', notes: '', isVIP: false };
 
@@ -91,20 +92,20 @@ export default function Clients() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {clients.map(c => (
-            <div key={c._id} className="card hover:border-green-200 transition-colors">
+            <div key={c._id} className="card hover:border-green-200 transition-colors relative">
               <div className="flex items-start justify-between gap-2 mb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-full bg-gradient-brand flex items-center justify-center shrink-0">
-                    <span className="text-gray-900 font-bold text-sm">{c.name[0].toUpperCase()}</span>
+                <Link to={`/clients/${c._id}`} className="flex items-center gap-2.5 flex-1 min-w-0 hover:opacity-80 transition-opacity">
+                  <div className="w-9 h-9 rounded-full bg-gradient-to-br from-green-200 to-emerald-400 flex items-center justify-center shrink-0">
+                    <span className="text-white font-bold text-sm">{c.name[0].toUpperCase()}</span>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <p className="text-gray-900 font-semibold text-sm">{c.name}</p>
-                      {c.isVIP && <Crown size={12} className="text-yellow-400" />}
+                      <p className="text-gray-900 font-semibold text-sm truncate">{c.name}</p>
+                      {c.isVIP && <Crown size={12} className="text-yellow-400 shrink-0" />}
                     </div>
                     <p className="text-brand-muted text-xs flex items-center gap-1"><Phone size={10} />{c.phone}</p>
                   </div>
-                </div>
+                </Link>
                 <div className="flex gap-1">
                   <button onClick={() => openEdit(c)} className="p-1.5 text-brand-muted hover:text-gray-900 hover:bg-brand-surface rounded-lg"><Pencil size={12} /></button>
                   <button onClick={() => handleDelete(c._id)} className="p-1.5 text-brand-muted hover:text-red-400 hover:bg-red-500/10 rounded-lg"><Trash2 size={12} /></button>

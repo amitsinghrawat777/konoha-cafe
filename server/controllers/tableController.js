@@ -2,17 +2,36 @@ const Table = require('../models/Table');
 
 exports.getTables = async (req, res) => {
   try {
-    const tables = await Table.find({ isActive: true }).sort('number');
+    const filter = { isActive: true };
+    if (req.query.floor) filter.floor = req.query.floor;
+    const tables = await Table.find(filter).sort('number');
     res.json({ success: true, data: tables });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 };
 
 exports.createTable = async (req, res) => {
   try {
+    // Auto-assign next available number if not provided or conflicts
+    if (!req.body.number) {
+      const last = await Table.findOne().sort('-number');
+      req.body.number = (last?.number || 0) + 1;
+    }
     const table = await Table.create(req.body);
     req.io.emit('tableUpdated', table);
     res.status(201).json({ success: true, data: table });
-  } catch (err) { res.status(400).json({ success: false, message: err.message }); }
+  } catch (err) {
+    // Handle duplicate number — auto-increment and retry once
+    if (err.code === 11000 && err.keyPattern?.number) {
+      try {
+        const last = await Table.findOne().sort('-number');
+        req.body.number = (last?.number || 0) + 1;
+        const table = await Table.create(req.body);
+        req.io.emit('tableUpdated', table);
+        return res.status(201).json({ success: true, data: table });
+      } catch (retryErr) { return res.status(400).json({ success: false, message: retryErr.message }); }
+    }
+    res.status(400).json({ success: false, message: err.message });
+  }
 };
 
 exports.updateTable = async (req, res) => {

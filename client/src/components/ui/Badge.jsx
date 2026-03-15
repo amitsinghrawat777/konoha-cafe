@@ -1,23 +1,30 @@
-const variants = {
-  free: 'bg-green-500/15 text-green-400',
-  occupied: 'bg-orange-500/15 text-orange-400',
-  booked: 'bg-blue-500/15 text-blue-400',
-  reserved: 'bg-purple-500/15 text-purple-400',
-  pending: 'bg-yellow-500/15 text-yellow-400',
-  confirmed: 'bg-blue-500/15 text-blue-400',
-  completed: 'bg-green-500/15 text-green-400',
-  cancelled: 'bg-red-500/15 text-red-400',
-  active: 'bg-orange-500/15 text-orange-400',
-  default: 'bg-gray-500/15 text-gray-400',
-  vip: 'bg-yellow-500/15 text-yellow-400',
-};
+import * as React from "react"
+import { cva } from "class-variance-authority"
+import { cn } from "@/lib/utils"
 
-export default function Badge({ label, variant = 'default', dot = true }) {
-  const cls = variants[variant] || variants.default;
-  return (
-    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium ${cls}`}>
-      {dot && <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70" />}
-      {label}
-    </span>
-  );
+const badgeVariants = cva(
+  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors",
+  {
+    variants: {
+      variant: {
+        default:     "border-transparent bg-primary text-primary-foreground shadow hover:bg-primary/80",
+        secondary:   "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
+        destructive: "border-transparent bg-destructive text-destructive-foreground shadow hover:bg-destructive/80",
+        outline:     "text-foreground border-[#e5e7e0]",
+        success:     "border-transparent bg-green-100 text-green-700",
+        warning:     "border-transparent bg-yellow-100 text-yellow-700",
+        info:        "border-transparent bg-blue-100 text-blue-600",
+        orange:      "border-transparent bg-orange-100 text-orange-600",
+        purple:      "border-transparent bg-purple-100 text-purple-600",
+        muted:       "border-[#e5e7e0] bg-gray-50 text-gray-500",
+      },
+    },
+    defaultVariants: { variant: "default" },
+  }
+)
+
+function Badge({ className, variant, ...props }) {
+  return <div className={cn(badgeVariants({ variant }), className)} {...props} />
 }
+
+export { Badge, badgeVariants }
