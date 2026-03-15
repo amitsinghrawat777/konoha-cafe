@@ -8,6 +8,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
+import { canSeeNavItem } from '../../utils/permissions';
 import { useSocket } from '../../context/SocketContext';
 import { useAuth } from '../../context/AuthContext';
 
@@ -45,11 +46,17 @@ const NAV = [
   },
 ];
 
-function NavItem({ item }) {
+function NavItem({ item, role }) {
   const location   = useLocation();
   const Icon       = item.icon;
-  const hasKids    = !!item.children?.length;
-  const childActive = hasKids && item.children.some(c =>
+
+  // Filter children by role
+  const visibleChildren = item.children?.filter(c => {
+    if (c.to === '/floor-map/edit') return role === 'admin';
+    return true;
+  });
+  const hasKids    = !!visibleChildren?.length;
+  const childActive = hasKids && visibleChildren.some(c =>
     location.pathname === c.to || location.pathname.startsWith(c.to + '/')
   );
   const [open, setOpen] = useState(childActive);
@@ -78,7 +85,7 @@ function NavItem({ item }) {
         </button>
         {open && (
           <div className="mt-0.5 ml-4 pl-3 border-l border-[#e5e7e0] space-y-px">
-            {item.children.map(c => (
+            {visibleChildren.map(c => (
               <NavLink key={c.to} to={c.to} end
                 className={({ isActive }) => cn(
                   'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all',
@@ -142,16 +149,20 @@ export default function Sidebar() {
 
       {/* Nav */}
       <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5">
-        {NAV.map(({ section, items }) => (
-          <div key={section}>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.12em] px-3 mb-1.5">
-              {section}
-            </p>
-            <div className="space-y-px">
-              {items.map(item => <NavItem key={item.to} item={item} />)}
+        {NAV.map(({ section, items }) => {
+          const filtered = items.filter(item => canSeeNavItem(user?.role, item.label));
+          if (!filtered.length) return null;
+          return (
+            <div key={section}>
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.12em] px-3 mb-1.5">
+                {section}
+              </p>
+              <div className="space-y-px">
+                {filtered.map(item => <NavItem key={item.to} item={item} role={user?.role} />)}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </nav>
 
       <Separator />
@@ -182,7 +193,12 @@ export default function Sidebar() {
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-semibold text-gray-900 leading-tight truncate">{user?.name}</p>
-            <p className="text-[10px] text-gray-400 capitalize">{user?.role}</p>
+            <p className={cn(
+              'text-[10px] font-semibold capitalize leading-none mt-0.5',
+              user?.role === 'admin' ? 'text-green-600' :
+              user?.role === 'counter' ? 'text-blue-600' :
+              user?.role === 'chef' ? 'text-orange-600' : 'text-gray-400'
+            )}>{user?.role}</p>
           </div>
           <Button
             variant="ghost"

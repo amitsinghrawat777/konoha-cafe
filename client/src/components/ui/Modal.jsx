@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect } from 'react';
+import { cn } from '@/lib/utils';
 
 export default function Modal({ isOpen, onClose, title, children, size = 'md' }) {
   const sizeMap = {
@@ -19,13 +20,16 @@ export default function Modal({ isOpen, onClose, title, children, size = 'md' })
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className={`relative w-full ${sizeMap[size]} bg-brand-card border border-brand-border rounded-2xl shadow-2xl animate-fade-in`}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-brand-border">
-          <h3 className="text-white font-semibold text-base">{title}</h3>
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className={cn(
+        "relative w-full bg-white border border-[#e5e7e0] rounded-2xl shadow-xl animate-fade-in",
+        sizeMap[size]
+      )}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#e5e7e0]">
+          <h3 className="text-gray-900 font-semibold text-base">{title}</h3>
           <button
             onClick={onClose}
-            className="p-1.5 text-brand-muted hover:text-white hover:bg-brand-surface rounded-lg transition-colors"
+            className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
           >
             <X size={16} />
           </button>

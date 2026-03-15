@@ -1,9 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const { getEmployees, createEmployee, updateEmployee, deleteEmployee } = require('../controllers/employeeController');
-const { protect } = require('../middleware/auth');
+const { protect, authorize } = require('../middleware/auth');
 
 router.use(protect);
+router.use(authorize('admin'));
 router.get('/', getEmployees);
 router.post('/', createEmployee);
 router.put('/:id', updateEmployee);

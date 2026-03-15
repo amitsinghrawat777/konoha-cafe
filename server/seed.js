@@ -6,12 +6,21 @@ const Floor = require('./models/Floor');
 const MenuItem = require('./models/MenuItem');
 const Employee = require('./models/Employee');
 const Client = require('./models/Client');
+const Restaurant = require('./models/Restaurant');
 
 const seed = async () => {
   await connectDB();
   console.log('Seeding database...');
-  await Promise.all([User.deleteMany(), Table.deleteMany(), MenuItem.deleteMany(), Employee.deleteMany(), Client.deleteMany(), Floor.deleteMany()]);
+  await Promise.all([User.deleteMany(), Table.deleteMany(), MenuItem.deleteMany(), Employee.deleteMany(), Client.deleteMany(), Floor.deleteMany(), Restaurant.deleteMany()]);
   await User.create({ name: 'Admin', email: 'admin@konohacafe.com', password: 'admin123', role: 'admin' });
+  await User.create({ name: 'Chef Choji', email: 'chef@konohacafe.com', password: 'chef123', role: 'chef' });
+  await User.create({ name: 'Counter Shikamaru', email: 'counter@konohacafe.com', password: 'counter123', role: 'counter', mpin: '1234' });
+  await Restaurant.create({
+    name: 'Konoha Cafe', tagline: 'Anime-Inspired Dining Experience',
+    address: 'Dehradun, Uttarakhand, India', phone: '+91 135-KONOHA',
+    email: 'hello@konohacafe.com', gst: '05AABCU9603R1ZX', taxRate: 5,
+    openTime: '10:00', closeTime: '23:00',
+  });
 
   // Create default floor with zones
   await Floor.create({
@@ -73,7 +82,7 @@ const seed = async () => {
     { name: 'Hinata Hyuga', phone: '9000000004', totalVisits: 6, totalSpent: 3800 },
   ];
   await Client.insertMany(clients);
-  console.log('Done! Admin: admin@konohacafe.com / admin123');
+  console.log('Done! Admin: admin@konohacafe.com / admin123 | Chef: chef@konohacafe.com / chef123 | Counter: counter@konohacafe.com / counter123 (MPIN: 1234)');
   process.exit(0);
 };
 seed().catch(err => { console.error(err); process.exit(1); });

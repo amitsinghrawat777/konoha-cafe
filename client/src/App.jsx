@@ -3,6 +3,8 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
 import Layout from './components/Layout/Layout';
+import { canAccessRoute } from './utils/permissions';
+import MpinGate from './components/MpinGate';
 
 /* ─── Eagerly loaded ─────────────────────────────────── */
 import Login     from './pages/Login';
@@ -38,11 +40,29 @@ const AppLoader = () => (
   </div>
 );
 
-/* ─── Route guard ─────────────────────────────────────── */
+/* ─── Route guards ──────────────────────────────────── */
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <AppLoader />;
   return user ? children : <Navigate to="/login" replace />;
+}
+
+function RoleRoute({ path, children }) {
+  const { user } = useAuth();
+  if (!user || !canAccessRoute(user.role, path)) {
+    return <Navigate to="/" replace />;
+  }
+  return children;
+}
+
+function Gated({ path, children, exempt }) {
+  return (
+    <RoleRoute path={path}>
+      <MpinGate exempt={exempt}>
+        {children}
+      </MpinGate>
+    </RoleRoute>
+  );
 }
 
 /* ─── Routes ─────────────────────────────────────────── */
@@ -63,25 +83,25 @@ function AppRoutes() {
         }
       >
         {/* ── MAIN ── */}
-        <Route index              element={<Dashboard />} />
-        <Route path="floor-map"   element={<Suspense fallback={<PageLoader />}><FloorMap /></Suspense>} />
-        <Route path="floor-map/edit" element={<Suspense fallback={<PageLoader />}><FloorMapEdit /></Suspense>} />
-        <Route path="orders"      element={<Suspense fallback={<PageLoader />}><Orders /></Suspense>} />
-        <Route path="menu"        element={<Suspense fallback={<PageLoader />}><Menu /></Suspense>} />
+        <Route index element={<Gated path="/" exempt><Dashboard /></Gated>} />
+        <Route path="floor-map" element={<Gated path="/floor-map"><Suspense fallback={<PageLoader />}><FloorMap /></Suspense></Gated>} />
+        <Route path="floor-map/edit" element={<Gated path="/floor-map/edit"><Suspense fallback={<PageLoader />}><FloorMapEdit /></Suspense></Gated>} />
+        <Route path="orders" element={<Gated path="/orders"><Suspense fallback={<PageLoader />}><Orders /></Suspense></Gated>} />
+        <Route path="menu" element={<Gated path="/menu"><Suspense fallback={<PageLoader />}><Menu /></Suspense></Gated>} />
 
         {/* ── MANAGE ── */}
-        <Route path="clients"           element={<Suspense fallback={<PageLoader />}><Clients /></Suspense>} />
-        <Route path="clients/:id"       element={<Suspense fallback={<PageLoader />}><ClientDetail /></Suspense>} />
-        <Route path="my-restaurant"     element={<Suspense fallback={<PageLoader />}><MyRestaurant /></Suspense>} />
-        <Route path="reservations"  element={<Suspense fallback={<PageLoader />}><Reservations /></Suspense>} />
+        <Route path="clients" element={<Gated path="/clients"><Suspense fallback={<PageLoader />}><Clients /></Suspense></Gated>} />
+        <Route path="clients/:id" element={<Gated path="/clients/:id"><Suspense fallback={<PageLoader />}><ClientDetail /></Suspense></Gated>} />
+        <Route path="my-restaurant" element={<Gated path="/my-restaurant"><Suspense fallback={<PageLoader />}><MyRestaurant /></Suspense></Gated>} />
+        <Route path="reservations" element={<Gated path="/reservations"><Suspense fallback={<PageLoader />}><Reservations /></Suspense></Gated>} />
 
         {/* ── SYSTEM ── */}
-        <Route path="settings"  element={<Suspense fallback={<PageLoader />}><Settings /></Suspense>} />
+        <Route path="settings" element={<Gated path="/settings"><Suspense fallback={<PageLoader />}><Settings /></Suspense></Gated>} />
 
         {/* ── Legacy ── */}
         <Route path="restaurant-map" element={<Suspense fallback={<PageLoader />}><RestaurantMap /></Suspense>} />
-        <Route path="bookings"       element={<Suspense fallback={<PageLoader />}><Bookings /></Suspense>} />
-        <Route path="employees"      element={<Suspense fallback={<PageLoader />}><Employees /></Suspense>} />
+        <Route path="bookings" element={<Gated path="/bookings"><Suspense fallback={<PageLoader />}><Bookings /></Suspense></Gated>} />
+        <Route path="employees" element={<Gated path="/employees"><Suspense fallback={<PageLoader />}><Employees /></Suspense></Gated>} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

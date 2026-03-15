@@ -1,12 +1,16 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   PenLine, RefreshCw, CalendarDays, ChevronDown, Users, Clock,
-  X, Phone, ShoppingCart, ArrowRight, Layers,
+  X, Phone, ShoppingCart, ArrowRight, Layers, ZoomIn, ZoomOut, Maximize2,
+  Plus, Minus, Search, ChevronLeft, Trash2,
 } from 'lucide-react';
 import api from '../utils/api';
 import { useSocket } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
+import { FixtureShape } from './FloorMapEdit';
+import useViewport from '../hooks/useViewport';
 
 /* ── Status palette ── */
 const S = {
@@ -114,9 +118,18 @@ function Tooltip({ table, svgRef }) {
 }
 
 /* ── Detail panel (right side) ── */
-function DetailPanel({ table, onClose, onStatusChange }) {
+function DetailPanel({ table, onClose, onStatusChange, onOrderCreated, role }) {
+  const [mode, setMode] = useState('info'); // 'info' | 'order'
   if (!table) return null;
+
+  return mode === 'order'
+    ? <OrderPanel table={table} onBack={() => setMode('info')} onClose={onClose} onOrderCreated={onOrderCreated} />
+    : <InfoPanel table={table} onClose={onClose} onStatusChange={onStatusChange} onAddOrder={() => setMode('order')} role={role} />;
+}
+
+function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
   const st = S[table.status] || S.free;
+  const canManage = role !== 'chef';
 
   return (
     <div className="w-64 shrink-0 bg-white border-l border-[#e5e7e0] flex flex-col overflow-y-auto animate-slide-in">
@@ -152,6 +165,7 @@ function DetailPanel({ table, onClose, onStatusChange }) {
       </div>
 
       {/* Status changer */}
+      {canManage && (
       <div className="px-4 pb-4">
         <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Change Status</p>
         <div className="grid grid-cols-2 gap-1.5">
@@ -170,10 +184,19 @@ function DetailPanel({ table, onClose, onStatusChange }) {
           ))}
         </div>
       </div>
+      )}
 
       {/* Quick actions */}
       <div className="px-4 pb-4 space-y-1.5 mt-auto border-t border-[#e5e7e0] pt-4">
         <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Quick Actions</p>
+        {canManage && (
+        <button onClick={onAddOrder}
+          className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-white bg-green-600 hover:bg-green-700 transition-colors w-full">
+          <Plus size={13} />
+          Add Order
+          <ArrowRight size={11} className="ml-auto opacity-60" />
+        </button>
+        )}
         <Link to="/orders"
           className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-gray-700 font-medium hover:bg-gray-50 border border-[#e5e7e0] transition-colors">
           <ShoppingCart size={13} className="text-gray-400" />
@@ -191,6 +214,170 @@ function DetailPanel({ table, onClose, onStatusChange }) {
   );
 }
 
+/* ── Inline Order Panel ── */
+function OrderPanel({ table, onBack, onClose, onOrderCreated }) {
+  const [menuItems, setMenuItems] = useState([]);
+  const [cart, setCart] = useState([]);
+  const [notes, setNotes] = useState('');
+  const [search, setSearch] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api.get('/menu?isAvailable=true')
+      .then(res => setMenuItems(res.data.data))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const addItem = (item) => {
+    setCart(prev => {
+      const ex = prev.find(i => i.menuItemId === item._id);
+      if (ex) return prev.map(i => i.menuItemId === item._id ? { ...i, quantity: i.quantity + 1 } : i);
+      return [...prev, { menuItemId: item._id, name: item.name, price: item.price, quantity: 1 }];
+    });
+  };
+
+  const updateQty = (id, qty) => {
+    if (qty < 1) { setCart(prev => prev.filter(i => i.menuItemId !== id)); return; }
+    setCart(prev => prev.map(i => i.menuItemId === id ? { ...i, quantity: qty } : i));
+  };
+
+  const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+  const tax = Math.round(subtotal * 0.05 * 100) / 100;
+  const total = subtotal + tax;
+
+  const placeOrder = async () => {
+    if (!cart.length) return;
+    setSaving(true);
+    try {
+      await api.post('/orders', {
+        tableId: table._id,
+        tableNumber: table.number,
+        items: cart,
+        notes,
+      });
+      toast.success(`Order placed for Table ${table.number}`);
+      if (onOrderCreated) onOrderCreated();
+      onBack();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to place order');
+    } finally { setSaving(false); }
+  };
+
+  const filtered = menuItems.filter(m => m.name.toLowerCase().includes(search.toLowerCase()));
+  const categories = [...new Set(filtered.map(m => m.category))];
+
+  return (
+    <div className="w-80 shrink-0 bg-white border-l border-[#e5e7e0] flex flex-col overflow-hidden animate-slide-in">
+      {/* Header */}
+      <div className="flex items-center gap-2 px-4 py-3 border-b border-[#e5e7e0] shrink-0">
+        <button onClick={onBack} className="p-1 hover:bg-gray-100 rounded-md text-gray-400"><ChevronLeft size={14} /></button>
+        <div className="flex-1 min-w-0">
+          <h3 className="text-sm font-semibold text-gray-900">New Order</h3>
+          <p className="text-[10px] text-gray-400">Table {table.number} · {table.capacity} seats</p>
+        </div>
+        <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-md text-gray-400"><X size={14} /></button>
+      </div>
+
+      {/* Search */}
+      <div className="px-3 py-2 border-b border-[#e5e7e0] shrink-0">
+        <div className="relative">
+          <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            className="w-full pl-7 pr-3 py-1.5 text-xs bg-gray-50 border border-[#e5e7e0] rounded-lg outline-none focus:border-green-400 transition-colors"
+            placeholder="Search menu..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {/* Menu items */}
+      <div className="flex-1 overflow-y-auto px-3 py-2 space-y-3" style={{ minHeight: 0 }}>
+        {loading ? (
+          <div className="flex justify-center py-6">
+            <div className="w-5 h-5 border-2 border-green-600 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : categories.length === 0 ? (
+          <p className="text-xs text-gray-400 text-center py-6">No items found</p>
+        ) : (
+          categories.map(cat => (
+            <div key={cat}>
+              <p className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1 px-1 capitalize">{cat}</p>
+              <div className="space-y-0.5">
+                {filtered.filter(m => m.category === cat).map(item => {
+                  const inCart = cart.find(c => c.menuItemId === item._id);
+                  return (
+                    <div key={item._id}
+                      className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 transition-colors group cursor-pointer"
+                      onClick={() => addItem(item)}>
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.isVeg ? 'bg-green-400' : 'bg-red-400'}`} />
+                      <span className="text-xs text-gray-700 flex-1 truncate">{item.name}</span>
+                      <span className="text-[10px] font-semibold text-green-600 shrink-0">₹{item.price}</span>
+                      {inCart && (
+                        <span className="text-[9px] font-bold bg-green-100 text-green-700 rounded-full w-4 h-4 flex items-center justify-center shrink-0">
+                          {inCart.quantity}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Cart */}
+      {cart.length > 0 && (
+        <div className="border-t border-[#e5e7e0] shrink-0">
+          <div className="px-3 py-2 max-h-32 overflow-y-auto space-y-1.5">
+            {cart.map(item => (
+              <div key={item.menuItemId} className="flex items-center gap-1.5">
+                <span className="text-xs text-gray-700 flex-1 truncate">{item.name}</span>
+                <button onClick={() => updateQty(item.menuItemId, item.quantity - 1)}
+                  className="w-5 h-5 bg-gray-100 rounded text-gray-500 hover:bg-gray-200 text-xs flex items-center justify-center shrink-0">
+                  <Minus size={10} />
+                </button>
+                <span className="text-xs font-bold text-gray-700 w-3 text-center">{item.quantity}</span>
+                <button onClick={() => updateQty(item.menuItemId, item.quantity + 1)}
+                  className="w-5 h-5 bg-gray-100 rounded text-gray-500 hover:bg-gray-200 text-xs flex items-center justify-center shrink-0">
+                  <Plus size={10} />
+                </button>
+                <span className="text-[10px] text-gray-400 w-10 text-right shrink-0">₹{item.price * item.quantity}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Notes */}
+          <div className="px-3 py-1.5 border-t border-[#f3f4f6]">
+            <input className="w-full text-xs bg-gray-50 border border-[#e5e7e0] rounded-lg px-2.5 py-1.5 outline-none focus:border-green-400 transition-colors"
+              placeholder="Order notes (optional)" value={notes} onChange={e => setNotes(e.target.value)} />
+          </div>
+
+          {/* Totals + place button */}
+          <div className="px-3 py-3 space-y-1.5 border-t border-[#e5e7e0]">
+            <div className="flex justify-between text-[10px] text-gray-400"><span>Subtotal</span><span>₹{subtotal}</span></div>
+            <div className="flex justify-between text-[10px] text-gray-400"><span>GST (5%)</span><span>₹{tax}</span></div>
+            <div className="flex justify-between text-sm font-bold text-gray-900 pt-1 border-t border-[#e5e7e0]">
+              <span>Total</span><span>₹{total}</span>
+            </div>
+            <button onClick={placeOrder} disabled={saving}
+              className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-semibold transition-colors disabled:opacity-50">
+              {saving ? (
+                <div className="w-3.5 h-3.5 border-2 border-white/70 border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <ShoppingCart size={12} />
+              )}
+              {saving ? 'Placing...' : `Place Order · ₹${total}`}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ═══════════════ MAIN COMPONENT ═══════════════ */
 export default function FloorMap() {
   const [tables,    setTables]    = useState([]);
@@ -203,7 +390,9 @@ export default function FloorMap() {
   const [sectionFilter, setSectionFilter] = useState('all');
   const [statusFilter,  setStatusFilter]  = useState('all');
   const svgRef  = useRef(null);
+  const vp = useViewport(svgRef, 700, 500);
   const { socket } = useSocket() || {};
+  const { user } = useAuth();
 
   /* ── Fetch floors + tables ── */
   const fetchData = async () => {
@@ -245,6 +434,7 @@ export default function FloorMap() {
   /* ── Active floor data ── */
   const activeFloor = floors.find(f => f.key === activeFloorKey);
   const zones = activeFloor?.zones || [];
+  const fixtures = activeFloor?.fixtures || [];
   const floorTables = tables.filter(t => t.floor === activeFloorKey);
 
   const filtered = floorTables.filter(t => {
@@ -299,6 +489,16 @@ export default function FloorMap() {
           </div>
 
           <div className="ml-auto flex items-center gap-2">
+            {/* Zoom controls */}
+            <div className="flex items-center gap-1 bg-gray-100 rounded-lg px-2 py-1">
+              <button onClick={vp.zoomOut} className="p-0.5 text-gray-400 hover:text-gray-600"><ZoomOut size={12} /></button>
+              <span className="text-[10px] font-mono text-gray-500 w-8 text-center">{vp.zoomPercent}%</span>
+              <button onClick={vp.zoomIn} className="p-0.5 text-gray-400 hover:text-gray-600"><ZoomIn size={12} /></button>
+            </div>
+            <button onClick={vp.resetZoom} title="Reset view"
+              className="p-1.5 border border-[#e5e7e0] rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-50 transition-colors">
+              <Maximize2 size={12} />
+            </button>
             {/* Tab toggle */}
             <div className="flex items-center gap-0.5 p-0.5 bg-gray-100 rounded-lg">
               {[['2d', '2D plan'], ['calendar', 'Calendar']].map(([k, l]) => (
@@ -321,15 +521,16 @@ export default function FloorMap() {
 
         {/* Canvas */}
         {view === '2d' ? (
-          <div className="flex-1 overflow-auto p-5 bg-[#f5f5f0]">
+          <div className="flex-1 overflow-hidden p-5 bg-[#f5f5f0]">
             {loading ? (
               <div className="flex justify-center items-center h-full">
                 <div className="w-7 h-7 border-2 border-green-600 border-t-transparent rounded-full animate-spin" />
               </div>
             ) : (
-              <svg ref={svgRef} width="700" height="500" className="rounded-2xl bg-white border border-[#e5e7e0]"
-                style={{ boxShadow: '0 1px 6px rgba(0,0,0,0.06)', minWidth: 600 }}
-                onClick={(e) => { if (e.target === e.currentTarget || e.target.tagName === 'rect' && e.target.dataset.zone) setSelected(null); }}>
+              <svg ref={svgRef} width="100%" height="100%" viewBox={vp.viewBox} className="rounded-2xl bg-white border border-[#e5e7e0]"
+                style={{ boxShadow: '0 1px 6px rgba(0,0,0,0.06)', cursor: vp.isPanning ? 'grabbing' : vp.isPanMode ? 'grab' : 'default' }}
+                onMouseDown={vp.handlers.onMouseDown}
+                onClick={(e) => { if (vp.didPanRef.current) return; if (e.target === e.currentTarget || e.target.tagName === 'rect' && e.target.dataset.zone) setSelected(null); }}>
                 <defs>
                   <pattern id="vGrid" width="28" height="28" patternUnits="userSpaceOnUse">
                     <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#f5f5f3" strokeWidth="0.5" />
@@ -352,6 +553,20 @@ export default function FloorMap() {
                     <text x={z.x + 10} y={z.y + 16} fill="#b0b0a8" fontSize={8} fontWeight="700" letterSpacing="1.2">
                       {z.label.toUpperCase()}
                     </text>
+                  </g>
+                ))}
+
+                {/* Fixtures (read-only) */}
+                {fixtures.map(fx => (
+                  <g key={fx.id} transform={`translate(${fx.x}, ${fx.y})`}>
+                    <g transform={`rotate(${fx.rotation || 0}, ${fx.w / 2}, ${fx.h / 2})`}>
+                      <FixtureShape type={fx.type} w={fx.w} h={fx.h} />
+                    </g>
+                    {fx.label && (
+                      <text x={fx.w / 2} y={fx.h + 10} textAnchor="middle" fill="#6b7280" fontSize={7} fontWeight="600">
+                        {fx.label}
+                      </text>
+                    )}
                   </g>
                 ))}
 
@@ -404,6 +619,12 @@ export default function FloorMap() {
           table={selected}
           onClose={() => setSelected(null)}
           onStatusChange={handleStatusChange}
+          role={user?.role}
+          onOrderCreated={() => {
+            // Refresh tables to reflect updated status (occupied)
+            fetchData();
+            setSelected(prev => prev ? { ...prev, status: 'occupied' } : null);
+          }}
         />
       )}
     </div>

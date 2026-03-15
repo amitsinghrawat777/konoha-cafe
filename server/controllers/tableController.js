@@ -36,11 +36,25 @@ exports.createTable = async (req, res) => {
 
 exports.updateTable = async (req, res) => {
   try {
-    const table = await Table.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    // Remove immutable/server-managed fields from body to avoid conflicts
+    const { _id, __v, createdAt, updatedAt, ...updateData } = req.body;
+    const table = await Table.findByIdAndUpdate(req.params.id, updateData, { new: true, runValidators: true });
     if (!table) return res.status(404).json({ success: false, message: 'Table not found' });
     req.io.emit('tableUpdated', table);
     res.json({ success: true, data: table });
-  } catch (err) { res.status(400).json({ success: false, message: err.message }); }
+  } catch (err) {
+    // If duplicate number conflict, skip the number change and retry
+    if (err.code === 11000 && err.keyPattern?.number) {
+      try {
+        const { number, _id, __v, createdAt, updatedAt, ...rest } = req.body;
+        const table = await Table.findByIdAndUpdate(req.params.id, rest, { new: true, runValidators: true });
+        if (!table) return res.status(404).json({ success: false, message: 'Table not found' });
+        req.io.emit('tableUpdated', table);
+        return res.json({ success: true, data: table });
+      } catch (retryErr) { return res.status(400).json({ success: false, message: retryErr.message }); }
+    }
+    res.status(400).json({ success: false, message: err.message });
+  }
 };
 
 exports.updateTableStatus = async (req, res) => {
