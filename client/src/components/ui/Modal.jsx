@@ -20,9 +20,9 @@ export default function Modal({ isOpen, onClose, title, children, size = 'md' })
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/50 animate-fade-in" onClick={onClose} />
       <div className={cn(
-        "relative w-full bg-white border border-[#e5e7e0] rounded-2xl shadow-xl animate-fade-in",
+        "relative w-full bg-white border border-[#e5e7e0] rounded-2xl shadow-xl animate-slide-in",
         sizeMap[size]
       )}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#e5e7e0]">

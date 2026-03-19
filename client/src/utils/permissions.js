@@ -9,6 +9,7 @@ const ROUTE_ACCESS = {
   '/clients/:id':    ['admin', 'counter'],
   '/my-restaurant':  ['admin', 'counter'],
   '/employees':      ['admin'],
+  '/inventory':      ['admin', 'counter'],
   '/reservations':   ['admin', 'counter'],
   '/settings':       ['admin'],
 };
@@ -22,6 +23,7 @@ const NAV_ACCESS = {
   'Clients':       ['admin', 'counter'],
   'My Restaurant': ['admin', 'counter'],
   'Employees':     ['admin'],
+  'Inventory':     ['admin', 'counter'],
   'Reservations':  ['admin', 'counter'],
   'Settings':      ['admin'],
 };

@@ -2,6 +2,9 @@ const Order = require('../models/Order');
 const Table = require('../models/Table');
 const MenuItem = require('../models/MenuItem');
 const Client = require('../models/Client');
+const Recipe = require('../models/Recipe');
+const InventoryItem = require('../models/InventoryItem');
+const InventoryLog = require('../models/InventoryLog');
 
 exports.getOrders = async (req, res) => {
   try {
@@ -35,8 +38,38 @@ exports.createOrder = async (req, res) => {
     const tax = parseFloat((subtotal * 0.05).toFixed(2));
     const total = parseFloat((subtotal + tax).toFixed(2));
     const order = await Order.create({ tableId, tableNumber, items: orderItems, clientId, bookingId, notes, subtotal, tax, total });
+    
     await Table.findByIdAndUpdate(tableId, { status: 'occupied', currentOrderId: order._id });
     await MenuItem.updateMany({ _id: { $in: items.map(i => i.menuItemId) } }, { $inc: { totalOrders: 1 } });
+    
+    // Auto-deduct inventory via Recipes
+    for (const item of items) {
+      const recipe = await Recipe.findOne({ menuItemId: item.menuItemId, isActive: true });
+      if (recipe && recipe.ingredients && recipe.ingredients.length > 0) {
+        for (const ing of recipe.ingredients) {
+          const deductionQty = (ing.quantity / recipe.yield) * item.quantity;
+          const invItem = await InventoryItem.findById(ing.inventoryItemId);
+          if (invItem) {
+            const previousQuantity = invItem.quantity;
+            const newQuantity = Math.max(0, previousQuantity - deductionQty);
+            invItem.quantity = newQuantity;
+            await invItem.save();
+            
+            // Log the deduction
+            await InventoryLog.create({
+              inventoryItemId: invItem._id,
+              itemName: invItem.name,
+              action: 'usage',
+              quantityChange: -deductionQty,
+              previousQuantity,
+              newQuantity,
+              reason: `Used in ${item.name} (Order ${order.orderNumber})`
+            });
+          }
+        }
+      }
+    }
+
     req.io.emit('orderCreated', order);
     req.io.emit('tableStatusChanged', { tableId, status: 'occupied' });
     res.status(201).json({ success: true, data: order });
@@ -45,8 +78,44 @@ exports.createOrder = async (req, res) => {
 
 exports.updateOrder = async (req, res) => {
   try {
+    const oldOrder = await Order.findById(req.params.id);
+    if (!oldOrder) return res.status(404).json({ success: false, message: 'Order not found' });
+    
+    const wasAlreadyCancelled = oldOrder.status === 'cancelled';
+    const isNowCancelled = req.body.status === 'cancelled';
+
     const order = await Order.findByIdAndUpdate(req.params.id, req.body, { new: true });
-    if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+    
+    // Auto-restock inventory if order is newly cancelled
+    if (!wasAlreadyCancelled && isNowCancelled) {
+      for (const item of order.items) {
+        const recipe = await Recipe.findOne({ menuItemId: item.menuItemId, isActive: true });
+        if (recipe && recipe.ingredients && recipe.ingredients.length > 0) {
+          for (const ing of recipe.ingredients) {
+            const refundQty = (ing.quantity / recipe.yield) * item.quantity;
+            const invItem = await InventoryItem.findById(ing.inventoryItemId);
+            if (invItem) {
+              const previousQuantity = invItem.quantity;
+              const newQuantity = previousQuantity + refundQty;
+              invItem.quantity = newQuantity;
+              await invItem.save();
+              
+              // Log the restock
+              await InventoryLog.create({
+                inventoryItemId: invItem._id,
+                itemName: invItem.name,
+                action: 'restock',
+                quantityChange: refundQty,
+                previousQuantity,
+                newQuantity,
+                reason: `Order ${order.orderNumber} Cancelled (Refunded ${item.name})`
+              });
+            }
+          }
+        }
+      }
+    }
+
     if (order.status === 'completed' && order.paymentStatus === 'paid') {
       await Table.findByIdAndUpdate(order.tableId, { status: 'free', currentOrderId: null });
       if (order.clientId) {
@@ -64,10 +133,40 @@ exports.addItemsToOrder = async (req, res) => {
     const order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
     const { items } = req.body;
+    
     items.forEach(item => { order.items.push(item); order.subtotal += item.price * item.quantity; });
     order.tax = parseFloat((order.subtotal * 0.05).toFixed(2));
     order.total = parseFloat((order.subtotal + order.tax - order.discount).toFixed(2));
     await order.save();
+    
+    // Auto-deduct inventory via Recipes for the newly added items
+    for (const item of items) {
+      const recipe = await Recipe.findOne({ menuItemId: item.menuItemId, isActive: true });
+      if (recipe && recipe.ingredients && recipe.ingredients.length > 0) {
+        for (const ing of recipe.ingredients) {
+          const deductionQty = (ing.quantity / recipe.yield) * item.quantity;
+          const invItem = await InventoryItem.findById(ing.inventoryItemId);
+          if (invItem) {
+            const previousQuantity = invItem.quantity;
+            const newQuantity = Math.max(0, previousQuantity - deductionQty);
+            invItem.quantity = newQuantity;
+            await invItem.save();
+            
+            // Log the deduction
+            await InventoryLog.create({
+              inventoryItemId: invItem._id,
+              itemName: invItem.name,
+              action: 'usage',
+              quantityChange: -deductionQty,
+              previousQuantity,
+              newQuantity,
+              reason: `Used in ${item.name} (Order ${order.orderNumber} Appended)`
+            });
+          }
+        }
+      }
+    }
+
     req.io.emit('orderUpdated', order);
     res.json({ success: true, data: order });
   } catch (err) { res.status(400).json({ success: false, message: err.message }); }

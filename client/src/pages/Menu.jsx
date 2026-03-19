@@ -1,18 +1,26 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Plus, Search, Edit2, Trash2, X, RefreshCw, MoreHorizontal, GripVertical, Flame, Leaf } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Plus, Search, Edit2, Trash2, X, RefreshCw, Filter, Flame, Leaf, ImagePlus, Check, BookOpen, Loader2 } from 'lucide-react';
 import api from '../utils/api';
 import toast from 'react-hot-toast';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import Modal from '@/components/ui/Modal';
+import { Badge } from '@/components/ui/Badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
-const CATEGORIES = ['starters', 'mains', 'desserts', 'beverages', 'specials', 'combos'];
+const CATEGORIES = ['starters', 'mains', 'desserts', 'beverages', 'specials', 'anime-special'];
+const SERVER_URL = import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:5000';
 
-/* ── Toggle switch ── */
-function Toggle({ checked, onChange }) {
+/* ── Toggle switch helper ── */
+function Toggle({ checked, onChange, disabled }) {
   return (
     <button
-      onClick={onChange}
+      type="button"
+      disabled={disabled}
+      onClick={(e) => { e.stopPropagation(); onChange(); }}
       className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors shrink-0 ${
         checked ? 'bg-green-500' : 'bg-gray-300'
-      }`}
+      } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
     >
       <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
         checked ? 'translate-x-4' : 'translate-x-1'
@@ -21,392 +29,660 @@ function Toggle({ checked, onChange }) {
   );
 }
 
-/* ── Add/Edit dish modal ── */
-function DishModal({ item, onSave, onClose }) {
-  const [form, setForm] = useState(
-    item || { name: '', description: '', price: '', category: 'mains', isVeg: false, isSpicy: false, isFeatured: false, preparationTime: 15, isAvailable: true, tags: '' }
-  );
-  const [saving, setSaving] = useState(false);
+// Unit conversion: maps base unit → available sub-units with their conversion factors
+const UNIT_CONVERSIONS = {
+  kg:  [{ label: 'kg', factor: 1 }, { label: 'g', factor: 0.001 }],
+  g:   [{ label: 'g', factor: 1 }, { label: 'kg', factor: 1000 }],
+  L:   [{ label: 'L', factor: 1 }, { label: 'mL', factor: 0.001 }],
+  mL:  [{ label: 'mL', factor: 1 }, { label: 'L', factor: 1000 }],
+  pcs: [{ label: 'pcs', factor: 1 }],
+  box: [{ label: 'box', factor: 1 }, { label: 'pcs', factor: 1 }],
+};
 
-  const handleSubmit = async (e) => {
+const getUnitOptions = (baseUnit) => {
+  return UNIT_CONVERSIONS[baseUnit] || [{ label: baseUnit || '?', factor: 1 }];
+};
+
+const convertToBase = (value, selectedUnit, baseUnit) => {
+  const options = getUnitOptions(baseUnit);
+  const opt = options.find(o => o.label === selectedUnit);
+  return opt ? value * opt.factor : value;
+};
+
+function RecipeModal({ isOpen, onClose, menuItem }) {
+  const [loading, setLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [inventory, setInventory] = useState([]);
+  const [ingredients, setIngredients] = useState([]);
+  const [instructions, setInstructions] = useState('');
+
+  // Fetch inventory to show in dropdown
+  useEffect(() => {
+    if (!isOpen) return;
+    const fetchSelectData = async () => {
+      try {
+        setLoading(true);
+        const invRes = await api.get('/inventory');
+        setInventory(invRes.data || []);
+
+        if (menuItem) {
+          const recRes = await api.get(`/recipes/menu/${menuItem._id}`).catch(() => null);
+          if (recRes && recRes.data.success && recRes.data.data) {
+            const recipe = recRes.data.data;
+            setInstructions(recipe.instructions || '');
+            setIngredients(recipe.ingredients.map(ing => ({
+              inventoryItemId: ing.inventoryItemId._id || ing.inventoryItemId,
+              quantity: ing.quantity,
+              unit: ing.unit,
+              _tempId: Math.random().toString() // for react keys during editing
+            })));
+          } else {
+            // New recipe
+            setInstructions('');
+            setIngredients([]);
+          }
+        }
+      } catch (err) { toast.error('Failed to load recipe data'); }
+      finally { setLoading(false); }
+    };
+    fetchSelectData();
+  }, [isOpen, menuItem]);
+
+  const addIngredientRow = () => {
+    setIngredients([...ingredients, { inventoryItemId: '', quantity: '', unit: '', _tempId: Math.random().toString() }]);
+  };
+
+  const updateIngredient = (index, field, value) => {
+    const newIngs = [...ingredients];
+    newIngs[index][field] = value;
+    
+    // Auto-fill unit based on inventory selection
+    if (field === 'inventoryItemId') {
+      const selectedInv = inventory.find(i => i._id === value);
+      if (selectedInv) newIngs[index].unit = selectedInv.unit;
+    }
+    setIngredients(newIngs);
+  };
+
+  const removeIngredient = (index) => {
+    setIngredients(ingredients.filter((_, i) => i !== index));
+  };
+
+  const handleSave = async (e) => {
     e.preventDefault();
-    setSaving(true);
+    if (!menuItem) return;
+
+    // Validate and convert to base units
+    const validIngredients = ingredients
+      .filter(ing => ing.inventoryItemId && ing.quantity)
+      .map(ing => {
+        const selectedInv = inventory.find(i => i._id === ing.inventoryItemId);
+        const baseUnit = selectedInv ? selectedInv.unit : ing.unit;
+        return {
+          inventoryItemId: ing.inventoryItemId,
+          quantity: convertToBase(Number(ing.quantity), ing.unit, baseUnit),
+          unit: baseUnit
+        };
+      });
+    
     try {
+      setIsSubmitting(true);
       const payload = {
-        ...form,
-        price: Number(form.price),
-        preparationTime: Number(form.preparationTime),
-        tags: typeof form.tags === 'string' ? form.tags.split(',').map(t => t.trim()).filter(Boolean) : form.tags,
+        name: menuItem.name,
+        ingredients: validIngredients,
+        instructions,
+        yield: 1,
+        isActive: true
       };
-      await onSave(payload);
+      
+      await api.post(`/recipes/menu/${menuItem._id}`, payload);
+      toast.success('Recipe saved successfully');
       onClose();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Error saving item');
+      toast.error(err.response?.data?.message || 'Error saving recipe');
     } finally {
-      setSaving(false);
+      setIsSubmitting(false);
     }
   };
 
-  const toggle = (key) => setForm(f => ({ ...f, [key]: !f[key] }));
-
-  const allergens = ['Gluten', 'Dairy', 'Nuts', 'Crustaceans', 'Fish', 'Shellfish', 'Eggs', 'Soybeans', 'Mustard', 'Sesame seeds', 'Honey'];
-  const [selAllergens, setSelAllergens] = useState([]);
-
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] flex shadow-2xl overflow-hidden">
-        {/* Left form */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
-          <div className="flex items-center justify-between mb-1">
-            <h2 className="text-base font-semibold text-gray-900">{item ? 'Edit dish' : 'Add dish'}</h2>
-            <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-400 transition-colors"><X size={16} /></button>
-          </div>
-
-          {/* Photo placeholder */}
-          <div>
-            <p className="text-xs font-medium text-gray-500 mb-2">Dish photo</p>
-            <div className="w-40 h-28 bg-gray-100 rounded-xl border-2 border-dashed border-gray-200 flex items-center justify-center text-gray-400 cursor-pointer hover:bg-gray-50 transition-colors">
-              {form.image ? (
-                <img src={form.image} alt="dish" className="w-full h-full object-cover rounded-xl" />
-              ) : (
-                <span className="text-3xl">🍽️</span>
-              )}
+    <Modal isOpen={isOpen} onClose={onClose} title={`Recipe: ${menuItem?.name}`} size="md">
+      {loading ? (
+        <div className="py-12 text-center text-muted-foreground">Loading recipe info...</div>
+      ) : (
+        <form onSubmit={handleSave} className="space-y-6 pt-4">
+          <div className="space-y-3">
+            <div className="flex justify-between items-end mb-2">
+              <label className="text-sm font-medium">Ingredients</label>
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={addIngredientRow}>
+                <Plus className="h-3 w-3 mr-1" /> Add Ingredient
+              </Button>
             </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1.5">Dish name</label>
-            <input className="input" required value={form.name} placeholder="e.g. Naruto Ramen"
-              onChange={e => setForm({ ...form, name: e.target.value })} />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1.5">
-              Description (ingredients)
-              <span className="ml-1 text-gray-400 font-normal">{(form.description || '').length} / 1200</span>
-            </label>
-            <textarea className="input resize-none h-20" value={form.description} placeholder="Mozzarella, tomatoes, pesto, arugula…"
-              onChange={e => setForm({ ...form, description: e.target.value })} />
-          </div>
-
-          {/* Tags / Diet */}
-          <div>
-            <p className="text-xs font-medium text-gray-500 mb-2">Type</p>
-            <div className="flex flex-wrap gap-2">
-              {[
-                { key: 'isVeg',      label: '🌱 Gluten-free',   colorOn: 'bg-green-100 text-green-700 border-green-300' },
-                { key: 'isAvailable', label: '🥛 Lactose free', colorOn: 'bg-blue-100 text-blue-700 border-blue-300' },
-                { key: 'isSpicy',    label: '🌶️ Spicy',         colorOn: 'bg-orange-100 text-orange-700 border-orange-300' },
-                { key: 'isFeatured', label: '🥦 Vegan',         colorOn: 'bg-emerald-100 text-emerald-700 border-emerald-300' },
-              ].map(({ key, label, colorOn }) => (
-                <button key={key} type="button" onClick={() => toggle(key)}
-                  className={`text-xs font-medium px-3 py-1.5 rounded-full border transition-all ${
-                    form[key] ? colorOn : 'text-gray-400 border-gray-200 hover:border-gray-300'
-                  }`}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <input type="checkbox" id="markNew" className="accent-green-600" />
-            <label htmlFor="markNew" className="text-sm text-gray-700">Mark as "new"?</label>
-          </div>
-          <p className="text-xs text-gray-400 -mt-3">The tag will be displayed on the dish card in the app.</p>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1.5">Serving size</label>
-              <input className="input" placeholder="e.g. 280g" />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1.5">Price (₹)</label>
-              <input type="number" className="input" required min="0" value={form.price}
-                onChange={e => setForm({ ...form, price: e.target.value })} />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1.5">Category</label>
-              <select className="input" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}>
-                {CATEGORIES.map(c => (
-                  <option key={c} value={c} className="capitalize">{c.charAt(0).toUpperCase() + c.slice(1)}</option>
+            
+            {ingredients.length === 0 ? (
+              <div className="text-center py-6 bg-gray-50 border border-dashed rounded-lg text-xs text-gray-500">
+                No ingredients configured. Stock won't automatically deduct.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {ingredients.map((ing, i) => (
+                  <div key={ing._tempId || i} className="flex items-center gap-2">
+                    <Select value={ing.inventoryItemId} onValueChange={(val) => updateIngredient(i, 'inventoryItemId', val)}>
+                      <SelectTrigger className="flex-1 max-w-[200px] h-8 text-xs">
+                        <SelectValue placeholder="Select inventory item..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {inventory.map(inv => (
+                          <SelectItem key={inv._id} value={inv._id}>{inv.name} (in {inv.unit})</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Input type="number" min="0.001" step="0.001" placeholder="Qty" className="w-20 h-8 text-xs" value={ing.quantity} onChange={(e) => updateIngredient(i, 'quantity', e.target.value)} required />
+                    <Select value={ing.unit} onValueChange={(val) => updateIngredient(i, 'unit', val)}>
+                      <SelectTrigger className="w-20 h-8 text-xs">
+                        <SelectValue placeholder="Unit" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {getUnitOptions(inventory.find(inv => inv._id === ing.inventoryItemId)?.unit || ing.unit).map(opt => (
+                          <SelectItem key={opt.label} value={opt.label}>{opt.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-red-500 hover:bg-red-50" onClick={() => removeIngredient(i)}>
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1.5">Prep Time (min)</label>
-              <input type="number" className="input" min="1" value={form.preparationTime}
-                onChange={e => setForm({ ...form, preparationTime: e.target.value })} />
-            </div>
+              </div>
+            )}
           </div>
 
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="btn-secondary flex-1 justify-center">Cancel</button>
-            <button onClick={handleSubmit} disabled={saving} className="btn-primary flex-1 justify-center">
-              {saving ? 'Saving…' : item ? 'Save' : 'Add'}
-            </button>
-          </div>
-        </div>
-
-        {/* Right: Allergens + Nutritional value */}
-        <div className="w-56 border-l border-[#e5e7e0] overflow-y-auto p-4 space-y-5 bg-gray-50/50 shrink-0">
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-sm font-semibold text-gray-900">Allergens</p>
-              <button className="text-gray-400 hover:text-gray-600"><X size={13} /></button>
-            </div>
-            <div className="space-y-2">
-              {allergens.map(a => (
-                <label key={a} className="flex items-center gap-2.5 cursor-pointer group">
-                  <input type="checkbox"
-                    checked={selAllergens.includes(a)}
-                    onChange={() => setSelAllergens(prev =>
-                      prev.includes(a) ? prev.filter(x => x !== a) : [...prev, a]
-                    )}
-                    className="w-3.5 h-3.5 accent-green-600 rounded"
-                  />
-                  <span className="text-sm text-gray-700 group-hover:text-gray-900">{a}</span>
-                </label>
-              ))}
-            </div>
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Instructions / Notes <span className="text-muted-foreground font-normal">(Optional)</span></label>
+            <textarea
+              className="w-full bg-white border border-[#e5e7e0] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-green-500 focus:ring-1 focus:ring-green-500/20 resize-none h-20"
+              placeholder="e.g. Bake dough for 10 mins before adding cheese..."
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+            />
           </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-sm font-semibold text-gray-900">Nutritional value</p>
-              <button className="text-gray-400 hover:text-gray-600"><X size={13} /></button>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {[['Value (kcal)', 0], ['Proteins (g)', 0], ['Fats (g)', 0], ['Carbohydrates (g)', 0]].map(([label, val]) => (
-                <div key={label}>
-                  <p className="text-[10px] text-gray-400 mb-1">{label}</p>
-                  <input className="input text-sm" type="number" defaultValue={val} />
-                </div>
-              ))}
-            </div>
+          <div className="flex justify-end gap-2 pt-4 border-t">
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>Close</Button>
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? (
+                <span className="flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Saving...
+                </span>
+              ) : (
+                'Save Recipe Engine'
+              )}
+            </Button>
           </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ── Menu item row ── */
-function MenuItemRow({ item, onEdit, onDelete, onToggle }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  return (
-    <div className="flex items-center gap-4 px-4 py-3 border-b border-[#f3f4f6] hover:bg-gray-50 transition-colors group">
-      {/* Toggle */}
-      <Toggle checked={item.isAvailable} onChange={() => onToggle(item._id)} />
-
-      {/* Name */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5">
-          <span className="text-sm font-medium text-gray-900">{item.name}</span>
-          {item.isVeg   && <Leaf  size={11} className="text-green-500 shrink-0" />}
-          {item.isSpicy && <Flame size={11} className="text-orange-400 shrink-0" />}
-          {item.isFeatured && (
-            <span className="text-[10px] text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full ml-1">★ Featured</span>
-          )}
-        </div>
-        {item.description && (
-          <p className="text-xs text-gray-400 truncate mt-0.5 max-w-xs">{item.description}</p>
-        )}
-      </div>
-
-      {/* Price */}
-      <span className="text-sm font-semibold text-gray-900 shrink-0">
-        ₹ {Number(item.price).toFixed(2)}
-      </span>
-
-      {/* Status dropdown */}
-      <button
-        onClick={() => onToggle(item._id)}
-        className={`flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border transition-all shrink-0 ${
-          item.isAvailable
-            ? 'bg-green-50 text-green-700 border-green-200 hover:bg-green-100'
-            : 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100'
-        }`}
-      >
-        {item.isAvailable ? 'Available' : 'Out of stock'}
-        <span className="text-[10px] opacity-60">▾</span>
-      </button>
-
-      {/* Actions */}
-      <div className="relative shrink-0">
-        <button
-          onClick={() => setMenuOpen(v => !v)}
-          className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors opacity-0 group-hover:opacity-100"
-        >
-          <MoreHorizontal size={15} />
-        </button>
-        {menuOpen && (
-          <div className="absolute right-0 top-full mt-1 bg-white border border-[#e5e7e0] rounded-xl shadow-lg z-10 py-1 w-32">
-            <button onClick={() => { onEdit(item); setMenuOpen(false); }}
-              className="w-full text-left px-3 py-2 text-xs hover:bg-gray-50 text-gray-700 flex items-center gap-2">
-              <Edit2 size={11} /> Edit
-            </button>
-            <button onClick={() => { onDelete(item._id); setMenuOpen(false); }}
-              className="w-full text-left px-3 py-2 text-xs hover:bg-red-50 text-red-500 flex items-center gap-2">
-              <Trash2 size={11} /> Delete
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
+        </form>
+      )}
+    </Modal>
   );
 }
 
 export default function Menu() {
-  const [items,          setItems]     = useState([]);
-  const [loading,        setLoading]   = useState(true);
-  const [search,         setSearch]    = useState('');
-  const [activeCategory, setActiveCat] = useState('all');
-  const [showModal,      setShowModal] = useState(false);
-  const [editItem,       setEditItem]  = useState(null);
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [activeCategory, setActiveCategory] = useState('all');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  
+  // Modal state
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [currentItem, setCurrentItem] = useState(null);
+  const [isRecipeModalOpen, setIsRecipeModalOpen] = useState(false);
+  const [currentRecipeItem, setCurrentRecipeItem] = useState(null);
+  
+  // Form state
+  const [formData, setFormData] = useState({
+    name: '', description: '', price: '', category: 'mains', 
+    isAvailable: true, isVeg: false, preparationTime: 15, tags: '', spiceLevel: 0
+  });
+  const [isFeatured, setIsFeatured] = useState(false); // extracted from tags for easy toggle
+  
+  // Image state
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState(null);
+  const fileInputRef = useRef(null);
 
   const fetchItems = useCallback(async () => {
     try {
+      setLoading(true);
       const res = await api.get('/menu');
       setItems(res.data.data);
-    } catch (err) { console.error(err); }
-    finally { setLoading(false); }
+    } catch (err) { 
+      toast.error('Failed to load menu');
+    } finally { 
+      setLoading(false); 
+    }
   }, []);
 
-  useEffect(() => { fetchItems(); }, [fetchItems]);
+  useEffect(() => { 
+    fetchItems(); 
+  }, [fetchItems]);
 
-  const handleSave = async (form) => {
-    if (editItem) await api.put(`/menu/${editItem._id}`, form);
-    else          await api.post('/menu', form);
-    fetchItems();
+  const handleImageSelect = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setImageFile(file);
+      setImagePreview(URL.createObjectURL(file));
+    }
+  };
+
+  const openAdd = () => {
+    setCurrentItem(null);
+    setFormData({
+      name: '', description: '', price: '', category: 'mains', 
+      isAvailable: true, isVeg: false, preparationTime: 15, tags: '', spiceLevel: 0
+    });
+    setIsFeatured(false);
+    setImageFile(null);
+    setImagePreview(null);
+    setIsModalOpen(true);
+  };
+
+  const openEdit = (item) => {
+    setCurrentItem(item);
+    setFormData({
+      name: item.name,
+      description: item.description || '',
+      price: item.price,
+      category: item.category,
+      isAvailable: item.isAvailable,
+      isVeg: item.isVeg,
+      preparationTime: item.preparationTime,
+      tags: item.tags ? item.tags.filter(t => t !== 'featured').join(', ') : '',
+      spiceLevel: item.spiceLevel || 0
+    });
+    setIsFeatured(item.tags?.includes('featured') || false);
+    setImageFile(null);
+    setImagePreview(item.image ? `${SERVER_URL}${item.image}` : null);
+    setIsModalOpen(true);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    try {
+      const fd = new FormData();
+      Object.entries(formData).forEach(([key, value]) => {
+        if (key === 'tags') return; // handle tags separately
+        fd.append(key, value);
+      });
+      
+      // Process tags
+      const tagArray = formData.tags.split(',').map(t => t.trim()).filter(Boolean);
+      if (isFeatured) tagArray.push('featured');
+      fd.append('tags', JSON.stringify(tagArray));
+
+      if (imageFile) {
+        fd.append('image', imageFile);
+      }
+
+      if (currentItem) {
+        await api.put(`/menu/${currentItem._id}`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+        toast.success('Dish updated');
+      } else {
+        await api.post('/menu', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+        toast.success('Dish added');
+      }
+      
+      setIsModalOpen(false);
+      fetchItems();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Error saving dish');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleDelete = async (id) => {
-    if (!confirm('Delete this dish?')) return;
-    await api.delete(`/menu/${id}`);
-    fetchItems();
-    toast.success('Dish deleted');
+    if (!window.confirm('Delete this dish?')) return;
+    try {
+      await api.delete(`/menu/${id}`);
+      toast.success('Dish deleted');
+      fetchItems();
+    } catch (error) {
+      toast.error('Failed to delete dish');
+    }
   };
 
-  const handleToggle = async (id) => {
-    await api.patch(`/menu/${id}/toggle`);
-    fetchItems();
+  const handleToggleAvailability = async (id) => {
+    try {
+      await api.patch(`/menu/${id}/toggle`);
+      setItems(items.map(item => item._id === id ? { ...item, isAvailable: !item.isAvailable } : item));
+      toast.success('Availability updated');
+    } catch (error) {
+      toast.error('Failed to toggle availability');
+    }
   };
 
-  const categoryCounts = Object.fromEntries(CATEGORIES.map(c => [c, items.filter(i => i.category === c).length]));
-
-  const filtered = items.filter(item => {
-    const matchSearch   = item.name.toLowerCase().includes(search.toLowerCase());
+  const filteredItems = items.filter(item => {
+    const matchSearch = item.name.toLowerCase().includes(search.toLowerCase());
     const matchCategory = activeCategory === 'all' || item.category === activeCategory;
     return matchSearch && matchCategory;
   });
 
   return (
-    <div className="flex gap-0 animate-fade-in rounded-xl border border-[#e5e7e0] bg-white" style={{ minHeight: 'calc(100vh - 120px)' }}>
-      {/* Left: Categories panel */}
-      <div className="w-52 shrink-0 border-r border-[#e5e7e0] flex flex-col">
-        <div className="px-4 py-3.5 border-b border-[#e5e7e0]">
-          <h2 className="text-sm font-semibold text-gray-900">
-            Categories <span className="text-gray-400 font-normal">({CATEGORIES.length + 1})</span>
-          </h2>
+    <div className="p-6 space-y-6">
+      {/* Header */}
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Menu</h1>
+          <p className="text-muted-foreground">Manage your restaurant offerings, categories, and pricing.</p>
         </div>
+        <Button onClick={openAdd}>
+          <Plus className="mr-2 h-4 w-4" /> Add Dish
+        </Button>
+      </div>
 
-        <div className="flex-1 overflow-y-auto py-1">
-          {/* All */}
+      {/* Tabs & Search */}
+      <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
+        <div className="flex bg-muted p-1 rounded-lg bg-gray-100 overflow-x-auto w-full sm:w-auto hidescrollbar">
           <button
-            onClick={() => setActiveCat('all')}
-            className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm transition-colors ${
-              activeCategory === 'all' ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-600 hover:bg-gray-50'
+            onClick={() => setActiveCategory('all')}
+            className={`px-4 py-2 text-sm font-medium rounded-md transition-all shrink-0 ${
+              activeCategory === 'all' ? 'bg-white text-black shadow-sm' : 'text-gray-500 hover:text-gray-700'
             }`}
           >
-            <GripVertical size={13} className="text-gray-300 shrink-0" />
-            <span className="flex-1 text-left">All items</span>
-            <span className="text-xs text-gray-400">{items.length}</span>
+            All Items
           </button>
-
-          {CATEGORIES.map(cat => (
+          {CATEGORIES.map((tab) => (
             <button
-              key={cat}
-              onClick={() => setActiveCat(cat)}
-              className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm transition-colors capitalize group ${
-                activeCategory === cat ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-600 hover:bg-gray-50'
+              key={tab}
+              onClick={() => setActiveCategory(tab)}
+              className={`px-4 py-2 text-sm font-medium rounded-md transition-all shrink-0 capitalize ${
+                activeCategory === tab ? 'bg-white text-black shadow-sm' : 'text-gray-500 hover:text-gray-700'
               }`}
             >
-              <GripVertical size={13} className="text-gray-300 shrink-0" />
-              <span className="flex-1 text-left">{cat}</span>
-              <span className="text-xs text-gray-400 mr-1">{categoryCounts[cat] || 0}</span>
-              <MoreHorizontal size={13} className="text-gray-300 opacity-0 group-hover:opacity-100 shrink-0" />
+              {tab.replace('-', ' ')}
             </button>
           ))}
         </div>
-
-        <div className="px-4 py-3 border-t border-[#e5e7e0]">
-          <button className="flex items-center gap-1.5 text-sm text-green-600 hover:text-green-700 font-medium transition-colors">
-            <Plus size={14} /> Add category
-          </button>
+        <div className="relative flex-1 sm:max-w-sm w-full">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search menu..."
+            className="pl-8"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </div>
       </div>
 
-      {/* Right: Items list */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Toolbar */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-[#e5e7e0]">
-          <div className="relative flex-1 max-w-xs">
-            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input className="input pl-8" placeholder="Search dishes…" value={search}
-              onChange={e => setSearch(e.target.value)} />
-          </div>
-          <div className="flex items-center gap-1 ml-auto">
-            <button onClick={fetchItems}
-              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
-              <RefreshCw size={14} />
-            </button>
-            <button className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
-              <Edit2 size={14} />
-            </button>
-            <button onClick={() => { setEditItem(null); setShowModal(true); }}
-              className="btn-primary text-sm">
-              <Plus size={14} /> Add dish
-            </button>
-          </div>
-        </div>
+      {/* ── Card Grid ── */}
+      {loading ? (
+        <div className="text-center py-12 text-muted-foreground">Loading menu...</div>
+      ) : filteredItems.length === 0 ? (
+        <div className="text-center py-12 text-muted-foreground">No dishes found in this category.</div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {filteredItems.map((item) => (
+            <div
+              key={item._id}
+              className={`group rounded-xl border shadow-sm transition-all duration-200 overflow-hidden flex flex-col ${
+                item.isAvailable ? 'bg-white hover:shadow-md' : 'bg-gray-50 opacity-80'
+              }`}
+            >
+              {/* Image Header */}
+              <div className="relative h-44 bg-gradient-to-br from-gray-100 to-gray-50 flex items-center justify-center overflow-hidden">
+                {item.image ? (
+                  <img
+                    src={item.image.startsWith('http') ? item.image : `${SERVER_URL}${item.image}`}
+                    alt={item.name}
+                    className={`w-full h-full object-cover transition-transform duration-500 ${!item.isAvailable && 'grayscale-[0.5]'}`}
+                  />
+                ) : (
+                  <div className="text-gray-300 flex flex-col items-center">
+                    <span className="text-4xl mb-2">🍽️</span>
+                    <span className="text-xs font-medium">No photo</span>
+                  </div>
+                )}
+                
+                {/* Badges Overlay */}
+                <div className="absolute top-2 left-2 flex flex-col gap-1.5 z-10">
+                  {/* Veg / Non-Veg Indicator */}
+                  <div className={`w-5 h-5 bg-white/90 backdrop-blur-sm rounded-sm border flex items-center justify-center p-[3px] shadow-sm ${item.isVeg ? 'border-green-600' : 'border-red-600'}`} title={item.isVeg ? 'Vegetarian' : 'Non-Vegetarian'}>
+                    <div className={`w-full h-full rounded-full ${item.isVeg ? 'bg-green-600' : 'bg-red-600'}`} />
+                  </div>
+                  
+                  {/* Spicy Indicator */}
+                  {item.spiceLevel > 0 && (
+                    <Badge variant="secondary" className="text-[10px] flex items-center gap-0.5 bg-orange-100 text-orange-700 border-none shadow-sm px-1.5">
+                      {Array(item.spiceLevel).fill(<Flame className="h-2.5 w-2.5" />)}
+                    </Badge>
+                  )}
+                </div>
 
-        {/* Items */}
-        <div className="flex-1 overflow-y-auto">
-          {loading ? (
-            <div className="flex justify-center py-16">
-              <div className="w-7 h-7 border-2 border-green-600 border-t-transparent rounded-full animate-spin" />
+                <div className="absolute top-2 right-2 flex flex-col items-end gap-1.5 z-10">
+                  {/* Featured Badge */}
+                  {item.tags?.includes('featured') && (
+                    <Badge variant="secondary" className="text-[10px] bg-amber-100 text-amber-700 border-none shadow-sm">
+                      ★ Featured
+                    </Badge>
+                  )}
+                  {/* Availability Badge */}
+                  {!item.isAvailable && (
+                    <Badge variant="secondary" className="text-[10px] bg-gray-800 text-white border-none shadow-sm">
+                      Out of stock
+                    </Badge>
+                  )}
+                </div>
+              </div>
+
+              {/* Content Body */}
+              <div className="p-4 flex-1 flex flex-col gap-3">
+                <div className="flex justify-between items-start gap-2">
+                  <div className="flex-1">
+                    <h3 className="font-bold text-[15px] leading-tight text-gray-900 group-hover:text-green-700 transition-colors line-clamp-1">{item.name}</h3>
+                    <p className="text-xs text-muted-foreground mt-0.5 capitalize">{item.category}</p>
+                  </div>
+                  <span className="font-bold text-base text-gray-900 shrink-0">₹{item.price}</span>
+                </div>
+
+                {item.description && (
+                  <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed flex-1">
+                    {item.description}
+                  </p>
+                )}
+
+                {/* Footer details */}
+                <div className="flex flex-wrap items-center gap-2 mt-auto pt-2 border-t">
+                  <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+                    ⏱️ {item.preparationTime} min run
+                  </span>
+                  {item.tags?.filter(t => t !== 'featured').slice(0, 2).map(tag => (
+                    <span key={tag} className="text-[10px] font-medium text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full capitalize">
+                      {tag}
+                    </span>
+                  ))}
+                  
+                  {/* Actions (right aligned) */}
+                  <div className="flex items-center gap-1 ml-auto">
+                    <div className="mr-2 flex items-center" title="Toggle availability">
+                      <Toggle checked={item.isAvailable} onChange={() => handleToggleAvailability(item._id)} />
+                    </div>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 text-blue-500 hover:text-blue-700 hover:bg-blue-50" title="Recipe" onClick={() => { setCurrentRecipeItem(item); setIsRecipeModalOpen(true); }}>
+                      <BookOpen className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-7 w-7" title="Edit" onClick={() => openEdit(item)}>
+                      <Edit2 className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 text-red-500 hover:text-red-700 hover:bg-red-50" title="Delete" onClick={() => handleDelete(item._id)}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
             </div>
-          ) : filtered.length === 0 ? (
-            <div className="text-center py-16 text-gray-400">
-              <p>No dishes found</p>
-            </div>
-          ) : (
-            filtered.map(item => (
-              <MenuItemRow key={item._id} item={item}
-                onEdit={i => { setEditItem(i); setShowModal(true); }}
-                onDelete={handleDelete}
-                onToggle={handleToggle}
-              />
-            ))
-          )}
+          ))}
         </div>
-
-        {/* Footer */}
-        <div className="px-4 py-3 border-t border-[#e5e7e0] flex justify-end gap-2">
-          <button className="btn-secondary">Cancel</button>
-          <button className="btn-primary">Save</button>
-        </div>
-      </div>
-
-      {showModal && (
-        <DishModal item={editItem} onSave={handleSave}
-          onClose={() => { setShowModal(false); setEditItem(null); }} />
       )}
+
+      {/* ── Add / Edit Dish Modal ── */}
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title={currentItem ? "Edit Dish" : "Add Dish"}
+        size="md"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4 pt-4">
+          
+          {/* Image upload */}
+          <div className="flex items-center gap-4">
+            <div
+              onClick={() => fileInputRef.current?.click()}
+              className="w-28 h-24 rounded-xl border-2 border-dashed border-gray-300 hover:border-gray-400 flex items-center justify-center cursor-pointer overflow-hidden transition-colors bg-gray-50 hover:bg-gray-100 shrink-0"
+            >
+              {imagePreview ? (
+                <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" />
+              ) : (
+                <div className="text-center">
+                  <ImagePlus className="h-6 w-6 text-gray-400 mx-auto" />
+                  <span className="text-[10px] text-gray-400 mt-1 block">Add Photo</span>
+                </div>
+              )}
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleImageSelect}
+            />
+            <div className="flex-1 space-y-1">
+              <p className="text-sm font-medium">Dish Photo</p>
+              <p className="text-xs text-muted-foreground">Upload a mouth-watering photo of your dish.</p>
+              <p className="text-[10px] text-muted-foreground">JPG, PNG, WebP • Max 5MB</p>
+              {imagePreview && (
+                <Button type="button" variant="ghost" size="sm" className="text-xs text-red-500 hover:text-red-700 h-6 px-2 mt-1" onClick={() => { setImageFile(null); setImagePreview(null); }}>
+                  Remove image
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="col-span-2 space-y-2">
+              <label className="text-sm font-medium">Dish Name</label>
+              <Input
+                required
+                placeholder="e.g. Naruto Ramen"
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Category</label>
+              <Select
+                value={formData.category}
+                onValueChange={(val) => setFormData({ ...formData, category: val })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select Category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {CATEGORIES.map((c) => (
+                    <SelectItem key={c} value={c} className="capitalize">{c.charAt(0).toUpperCase() + c.slice(1)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Price (₹)</label>
+              <Input
+                type="number"
+                required
+                min="0"
+                placeholder="0.00"
+                value={formData.price}
+                onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+              />
+            </div>
+            
+            <div className="col-span-2 space-y-2">
+              <div className="flex justify-between">
+                <label className="text-sm font-medium">Description</label>
+                <span className="text-[10px] text-gray-400">{(formData.description || '').length} / 250</span>
+              </div>
+              <textarea 
+                className="w-full bg-white border border-[#e5e7e0] rounded-[10px] px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:border-green-500/70 focus:ring-1 focus:ring-green-500/20 transition-colors resize-none h-20"
+                placeholder="Ingredients and description..."
+                value={formData.description}
+                maxLength={250}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              />
+            </div>
+
+            {/* Config toggles */}
+            <div className="col-span-2 border rounded-xl p-4 bg-gray-50/50 grid grid-cols-2 gap-y-4">
+              <div className="flex items-center justify-between pr-4 border-r">
+                <div>
+                  <label className="text-sm font-medium flex items-center gap-1"><Leaf className="h-3.5 w-3.5 text-green-600"/> Vegetarian</label>
+                  <p className="text-[10px] text-gray-500">Green / Red mark</p>
+                </div>
+                <Toggle checked={formData.isVeg} onChange={() => setFormData(f => ({ ...f, isVeg: !f.isVeg }))} />
+              </div>
+              <div className="flex items-center justify-between pl-4">
+                <div>
+                  <label className="text-sm font-medium text-amber-600">★ Featured Dish</label>
+                  <p className="text-[10px] text-gray-500">Highlight on menu</p>
+                </div>
+                <Toggle checked={isFeatured} onChange={() => setIsFeatured(!isFeatured)} />
+              </div>
+              <div className="col-span-2 pt-4 border-t mt-1 grid grid-cols-2 gap-4">
+                <div className="space-y-2 pr-4 border-r">
+                  <label className="text-sm font-medium flex items-center gap-1"><Flame className="h-3.5 w-3.5 text-orange-500"/> Spice Level (0-3)</label>
+                  <Input type="number" min="0" max="3" value={formData.spiceLevel} onChange={e => setFormData(f=>({ ...f, spiceLevel: parseInt(e.target.value) || 0 }))} />
+                </div>
+                <div className="space-y-2 pl-4">
+                  <label className="text-sm font-medium">Prep Time (min)</label>
+                  <Input type="number" min="1" value={formData.preparationTime} onChange={e => setFormData(f=>({ ...f, preparationTime: e.target.value }))} />
+                </div>
+              </div>
+            </div>
+
+            <div className="col-span-2 space-y-2">
+              <label className="text-sm font-medium">Tags (Optional)</label>
+              <Input
+                placeholder="e.g. vegan, gluten-free, chef special"
+                value={formData.tags}
+                onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
+              />
+              <p className="text-[10px] text-muted-foreground">Comma separated tags for filtering and display.</p>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 mt-6 pt-4 border-t">
+            <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? (
+                <span className="flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  {currentItem ? 'Updating Dish...' : 'Publishing Dish...'}
+                </span>
+              ) : (
+                currentItem ? 'Update Dish' : 'Publish Dish'
+              )}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* ── Recipe Modal ── */}
+      <RecipeModal 
+        isOpen={isRecipeModalOpen} 
+        onClose={() => { setIsRecipeModalOpen(false); setCurrentRecipeItem(null); }} 
+        menuItem={currentRecipeItem} 
+      />
     </div>
   );
 }

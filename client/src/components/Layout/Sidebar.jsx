@@ -3,7 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Map, ShoppingCart, UtensilsCrossed,
   Users, Store, CalendarRange, Settings, ChevronDown,
-  Wifi, WifiOff, LogOut, UserRound, Flame, UserCog, BookOpen,
+  Wifi, WifiOff, LogOut, UserRound, Flame, UserCog, BookOpen, Package,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -33,6 +33,7 @@ const NAV = [
     section: 'MANAGE',
     items: [
       { label: 'Clients',       icon: Users,         to: '/clients'       },
+      { label: 'Inventory',     icon: Package,       to: '/inventory'     },
       { label: 'My Restaurant', icon: Store,         to: '/my-restaurant' },
       { label: 'Employees',     icon: UserCog,       to: '/employees'     },
       { label: 'Reservations',  icon: CalendarRange, to: '/reservations'  },

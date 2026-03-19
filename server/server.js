@@ -28,6 +28,7 @@ socketHandler(io);
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', credentials: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use('/uploads', express.static(require('path').join(__dirname, 'uploads')));
 
 // Attach io to every request
 app.use((req, res, next) => {
@@ -46,6 +47,9 @@ app.use('/api/clients', require('./routes/clients'));
 app.use('/api/employees', require('./routes/employees'));
 app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/restaurant', require('./routes/restaurant'));
+app.use('/api/inventory', require('./routes/inventory'));
+app.use('/api/categories', require('./routes/category'));
+app.use('/api/recipes', require('./routes/recipe'));
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', message: 'ServeOS API is running', timestamp: new Date().toISOString() });
