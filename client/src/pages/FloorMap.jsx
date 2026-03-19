@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   PenLine, RefreshCw, CalendarDays, ChevronDown, Users, Clock,
   X, Phone, ShoppingCart, ArrowRight, Layers, ZoomIn, ZoomOut, Maximize2,
-  Plus, Minus, Search, ChevronLeft, Trash2,
+  Plus, Minus, Search, ChevronLeft, Trash2, Edit
 } from 'lucide-react';
 import api from '../utils/api';
 import { useSocket } from '../context/SocketContext';
@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 import { FixtureShape } from './FloorMapEdit';
 import useViewport from '../hooks/useViewport';
+import NewOrderModal from '../components/NewOrderModal';
 
 /* ── Status palette ── */
 const S = {
@@ -118,18 +119,27 @@ function Tooltip({ table, svgRef }) {
 }
 
 /* ── Detail panel (right side) ── */
-function DetailPanel({ table, onClose, onStatusChange, onOrderCreated, role }) {
-  const [mode, setMode] = useState('info'); // 'info' | 'order'
+function DetailPanel({ table, onClose, onStatusChange, onOpenOrderModal, role }) {
   if (!table) return null;
-
-  return mode === 'order'
-    ? <OrderPanel table={table} onBack={() => setMode('info')} onClose={onClose} onOrderCreated={onOrderCreated} />
-    : <InfoPanel table={table} onClose={onClose} onStatusChange={onStatusChange} onAddOrder={() => setMode('order')} role={role} />;
+  return <InfoPanel table={table} onClose={onClose} onStatusChange={onStatusChange} onAddOrder={onOpenOrderModal} role={role} />;
 }
 
 function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
   const st = S[table.status] || S.free;
   const canManage = role !== 'chef';
+  const isOccupied = table.status === 'occupied';
+
+  const [activeOrder, setActiveOrder] = useState(null);
+
+  useEffect(() => {
+    setActiveOrder(null);
+    if (isOccupied) {
+      api.get(`/orders?tableId=${table._id}&status=active`)
+        .then(res => {
+          if (res.data.data && res.data.data.length > 0) setActiveOrder(res.data.data[0]);
+        });
+    }
+  }, [table._id, isOccupied]);
 
   return (
     <div className="w-64 shrink-0 bg-white border-l border-[#e5e7e0] flex flex-col overflow-y-auto animate-slide-in">
@@ -173,9 +183,10 @@ function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
             <button
               key={key}
               onClick={() => onStatusChange(table._id, key)}
-              disabled={key === table.status}
-              className="px-2.5 py-2 rounded-lg text-xs font-semibold capitalize border transition-all
-                         disabled:opacity-30 disabled:cursor-not-allowed hover:opacity-80 active:scale-95"
+              disabled={key === table.status || isOccupied}
+              className={`px-2.5 py-2 rounded-lg text-xs font-semibold capitalize border transition-all ${
+                 (key === table.status || isOccupied) ? 'opacity-30 cursor-not-allowed' : 'hover:opacity-80 active:scale-95'
+              }`}
               style={{ borderColor: cfg.border, color: cfg.text, backgroundColor: cfg.bg }}
             >
               <span className="w-2 h-2 rounded-full inline-block mr-1" style={{ backgroundColor: cfg.badge }} />
@@ -189,11 +200,34 @@ function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
       {/* Quick actions */}
       <div className="px-4 pb-4 space-y-1.5 mt-auto border-t border-[#e5e7e0] pt-4">
         <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Quick Actions</p>
+        
+        {isOccupied && activeOrder && (
+          <div className="bg-orange-50 rounded-xl p-3 border border-orange-100 mb-3 shadow-sm">
+             <p className="text-[10px] font-black text-orange-600 uppercase tracking-wider flex items-center justify-between">
+                <span>Current Order</span>
+                <span className="text-[9px] bg-orange-200 px-1.5 py-0.5 rounded text-orange-800">{activeOrder.orderNumber}</span>
+             </p>
+             <div className="space-y-1.5 mt-2.5 mb-3 max-h-32 overflow-y-auto pr-1">
+               {activeOrder.items.map(item => (
+                 <div key={item._id} className="flex justify-between text-xs font-semibold text-gray-700">
+                    <span className="truncate flex-1 pr-2">{item.quantity} × {item.name}</span>
+                 </div>
+               ))}
+             </div>
+             <div className="flex justify-between font-black text-sm text-gray-900 border-t border-orange-200 pt-2.5">
+               <span>Total:</span>
+               <span>₹{activeOrder.total}</span>
+             </div>
+          </div>
+        )}
+
         {canManage && (
-        <button onClick={onAddOrder}
-          className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-white bg-green-600 hover:bg-green-700 transition-colors w-full">
-          <Plus size={13} />
-          Add Order
+        <button onClick={() => onAddOrder(activeOrder)}
+          className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-white transition-colors w-full shadow-md ${
+            isOccupied ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-green-600 hover:bg-green-700'
+          }`}>
+          {isOccupied ? <Edit size={13} /> : <Plus size={13} />}
+          {isOccupied ? 'Edit Order' : 'Add Order'}
           <ArrowRight size={11} className="ml-auto opacity-60" />
         </button>
         )}
@@ -214,169 +248,6 @@ function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
   );
 }
 
-/* ── Inline Order Panel ── */
-function OrderPanel({ table, onBack, onClose, onOrderCreated }) {
-  const [menuItems, setMenuItems] = useState([]);
-  const [cart, setCart] = useState([]);
-  const [notes, setNotes] = useState('');
-  const [search, setSearch] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    api.get('/menu?isAvailable=true')
-      .then(res => setMenuItems(res.data.data))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const addItem = (item) => {
-    setCart(prev => {
-      const ex = prev.find(i => i.menuItemId === item._id);
-      if (ex) return prev.map(i => i.menuItemId === item._id ? { ...i, quantity: i.quantity + 1 } : i);
-      return [...prev, { menuItemId: item._id, name: item.name, price: item.price, quantity: 1 }];
-    });
-  };
-
-  const updateQty = (id, qty) => {
-    if (qty < 1) { setCart(prev => prev.filter(i => i.menuItemId !== id)); return; }
-    setCart(prev => prev.map(i => i.menuItemId === id ? { ...i, quantity: qty } : i));
-  };
-
-  const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
-  const tax = Math.round(subtotal * 0.05 * 100) / 100;
-  const total = subtotal + tax;
-
-  const placeOrder = async () => {
-    if (!cart.length) return;
-    setSaving(true);
-    try {
-      await api.post('/orders', {
-        tableId: table._id,
-        tableNumber: table.number,
-        items: cart,
-        notes,
-      });
-      toast.success(`Order placed for Table ${table.number}`);
-      if (onOrderCreated) onOrderCreated();
-      onBack();
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to place order');
-    } finally { setSaving(false); }
-  };
-
-  const filtered = menuItems.filter(m => m.name.toLowerCase().includes(search.toLowerCase()));
-  const categories = [...new Set(filtered.map(m => m.category))];
-
-  return (
-    <div className="w-80 shrink-0 bg-white border-l border-[#e5e7e0] flex flex-col overflow-hidden animate-slide-in">
-      {/* Header */}
-      <div className="flex items-center gap-2 px-4 py-3 border-b border-[#e5e7e0] shrink-0">
-        <button onClick={onBack} className="p-1 hover:bg-gray-100 rounded-md text-gray-400"><ChevronLeft size={14} /></button>
-        <div className="flex-1 min-w-0">
-          <h3 className="text-sm font-semibold text-gray-900">New Order</h3>
-          <p className="text-[10px] text-gray-400">Table {table.number} · {table.capacity} seats</p>
-        </div>
-        <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-md text-gray-400"><X size={14} /></button>
-      </div>
-
-      {/* Search */}
-      <div className="px-3 py-2 border-b border-[#e5e7e0] shrink-0">
-        <div className="relative">
-          <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            className="w-full pl-7 pr-3 py-1.5 text-xs bg-gray-50 border border-[#e5e7e0] rounded-lg outline-none focus:border-green-400 transition-colors"
-            placeholder="Search menu..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-        </div>
-      </div>
-
-      {/* Menu items */}
-      <div className="flex-1 overflow-y-auto px-3 py-2 space-y-3" style={{ minHeight: 0 }}>
-        {loading ? (
-          <div className="flex justify-center py-6">
-            <div className="w-5 h-5 border-2 border-green-600 border-t-transparent rounded-full animate-spin" />
-          </div>
-        ) : categories.length === 0 ? (
-          <p className="text-xs text-gray-400 text-center py-6">No items found</p>
-        ) : (
-          categories.map(cat => (
-            <div key={cat}>
-              <p className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1 px-1 capitalize">{cat}</p>
-              <div className="space-y-0.5">
-                {filtered.filter(m => m.category === cat).map(item => {
-                  const inCart = cart.find(c => c.menuItemId === item._id);
-                  return (
-                    <div key={item._id}
-                      className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 transition-colors group cursor-pointer"
-                      onClick={() => addItem(item)}>
-                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.isVeg ? 'bg-green-400' : 'bg-red-400'}`} />
-                      <span className="text-xs text-gray-700 flex-1 truncate">{item.name}</span>
-                      <span className="text-[10px] font-semibold text-green-600 shrink-0">₹{item.price}</span>
-                      {inCart && (
-                        <span className="text-[9px] font-bold bg-green-100 text-green-700 rounded-full w-4 h-4 flex items-center justify-center shrink-0">
-                          {inCart.quantity}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* Cart */}
-      {cart.length > 0 && (
-        <div className="border-t border-[#e5e7e0] shrink-0">
-          <div className="px-3 py-2 max-h-32 overflow-y-auto space-y-1.5">
-            {cart.map(item => (
-              <div key={item.menuItemId} className="flex items-center gap-1.5">
-                <span className="text-xs text-gray-700 flex-1 truncate">{item.name}</span>
-                <button onClick={() => updateQty(item.menuItemId, item.quantity - 1)}
-                  className="w-5 h-5 bg-gray-100 rounded text-gray-500 hover:bg-gray-200 text-xs flex items-center justify-center shrink-0">
-                  <Minus size={10} />
-                </button>
-                <span className="text-xs font-bold text-gray-700 w-3 text-center">{item.quantity}</span>
-                <button onClick={() => updateQty(item.menuItemId, item.quantity + 1)}
-                  className="w-5 h-5 bg-gray-100 rounded text-gray-500 hover:bg-gray-200 text-xs flex items-center justify-center shrink-0">
-                  <Plus size={10} />
-                </button>
-                <span className="text-[10px] text-gray-400 w-10 text-right shrink-0">₹{item.price * item.quantity}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Notes */}
-          <div className="px-3 py-1.5 border-t border-[#f3f4f6]">
-            <input className="w-full text-xs bg-gray-50 border border-[#e5e7e0] rounded-lg px-2.5 py-1.5 outline-none focus:border-green-400 transition-colors"
-              placeholder="Order notes (optional)" value={notes} onChange={e => setNotes(e.target.value)} />
-          </div>
-
-          {/* Totals + place button */}
-          <div className="px-3 py-3 space-y-1.5 border-t border-[#e5e7e0]">
-            <div className="flex justify-between text-[10px] text-gray-400"><span>Subtotal</span><span>₹{subtotal}</span></div>
-            <div className="flex justify-between text-[10px] text-gray-400"><span>GST (5%)</span><span>₹{tax}</span></div>
-            <div className="flex justify-between text-sm font-bold text-gray-900 pt-1 border-t border-[#e5e7e0]">
-              <span>Total</span><span>₹{total}</span>
-            </div>
-            <button onClick={placeOrder} disabled={saving}
-              className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-semibold transition-colors disabled:opacity-50">
-              {saving ? (
-                <div className="w-3.5 h-3.5 border-2 border-white/70 border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <ShoppingCart size={12} />
-              )}
-              {saving ? 'Placing...' : `Place Order · ₹${total}`}
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 /* ═══════════════ MAIN COMPONENT ═══════════════ */
 export default function FloorMap() {
@@ -389,6 +260,8 @@ export default function FloorMap() {
   const [hovered,   setHovered]   = useState(null);
   const [sectionFilter, setSectionFilter] = useState('all');
   const [statusFilter,  setStatusFilter]  = useState('all');
+  const [showOrderModal, setShowOrderModal] = useState(false);
+  const [editingOrder,  setEditingOrder]  = useState(null);
   const svgRef  = useRef(null);
   const vp = useViewport(svgRef, 700, 500);
   const { socket } = useSocket() || {};
@@ -620,11 +493,27 @@ export default function FloorMap() {
           onClose={() => setSelected(null)}
           onStatusChange={handleStatusChange}
           role={user?.role}
-          onOrderCreated={() => {
-            // Refresh tables to reflect updated status (occupied)
+          onOpenOrderModal={(order) => { setEditingOrder(order || null); setShowOrderModal(true); }}
+        />
+      )}
+
+      {showOrderModal && selected && (
+        <NewOrderModal 
+          existingOrder={editingOrder}
+          initialTableId={selected._id}
+          initialTableNumber={selected.number ?? selected.tableNumber}
+          onSave={async (f) => {
+            if (editingOrder) {
+               await api.put(`/orders/${editingOrder._id}`, f);
+               toast.success('Order updated');
+            } else {
+               await api.post('/orders', f);
+               toast.success('Order placed');
+            }
             fetchData();
             setSelected(prev => prev ? { ...prev, status: 'occupied' } : null);
           }}
+          onClose={() => { setShowOrderModal(false); setEditingOrder(null); }}
         />
       )}
     </div>

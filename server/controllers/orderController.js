@@ -29,7 +29,17 @@ exports.getOrders = async (req, res) => {
 
 exports.createOrder = async (req, res) => {
   try {
-    const { tableId, tableNumber, items, clientId, bookingId, notes } = req.body;
+    const { orderType = 'dine-in', tableId, tableNumber, items, clientId, customerName, customerPhone, bookingId, notes } = req.body;
+    
+    let finalClientId = clientId;
+    if (!finalClientId && customerPhone) {
+      let client = await Client.findOne({ phone: customerPhone });
+      if (!client) {
+        client = await Client.create({ name: customerName || 'Guest', phone: customerPhone });
+      }
+      finalClientId = client._id;
+    }
+
     let subtotal = 0;
     const orderItems = items.map(item => {
       subtotal += item.price * item.quantity;
@@ -37,9 +47,25 @@ exports.createOrder = async (req, res) => {
     });
     const tax = parseFloat((subtotal * 0.05).toFixed(2));
     const total = parseFloat((subtotal + tax).toFixed(2));
-    const order = await Order.create({ tableId, tableNumber, items: orderItems, clientId, bookingId, notes, subtotal, tax, total });
     
-    await Table.findByIdAndUpdate(tableId, { status: 'occupied', currentOrderId: order._id });
+    const order = await Order.create({ 
+      orderType,
+      tableId: orderType === 'dine-in' ? tableId : undefined, 
+      tableNumber: orderType === 'dine-in' ? tableNumber : undefined, 
+      items: orderItems, 
+      clientId: finalClientId, 
+      bookingId, 
+      notes, 
+      subtotal, 
+      tax, 
+      total 
+    });
+    
+    if (orderType === 'dine-in' && tableId) {
+      await Table.findByIdAndUpdate(tableId, { status: 'occupied', currentOrderId: order._id });
+      req.io.emit('tableStatusChanged', { tableId, status: 'occupied' });
+    }
+    
     await MenuItem.updateMany({ _id: { $in: items.map(i => i.menuItemId) } }, { $inc: { totalOrders: 1 } });
     
     // Auto-deduct inventory via Recipes
@@ -71,7 +97,6 @@ exports.createOrder = async (req, res) => {
     }
 
     req.io.emit('orderCreated', order);
-    req.io.emit('tableStatusChanged', { tableId, status: 'occupied' });
     res.status(201).json({ success: true, data: order });
   } catch (err) { res.status(400).json({ success: false, message: err.message }); }
 };
@@ -83,8 +108,68 @@ exports.updateOrder = async (req, res) => {
     
     const wasAlreadyCancelled = oldOrder.status === 'cancelled';
     const isNowCancelled = req.body.status === 'cancelled';
+    const wasAlreadyCompleted = oldOrder.status === 'completed';
+
+    let isCartChanged = false;
+    if (req.body.items && !isNowCancelled && !wasAlreadyCancelled) {
+      let subtotal = 0;
+      req.body.items.forEach(i => subtotal += i.price * i.quantity);
+      req.body.subtotal = subtotal;
+      req.body.tax = parseFloat((subtotal * 0.05).toFixed(2));
+      req.body.total = parseFloat((subtotal + req.body.tax - (req.body.discount || oldOrder.discount || 0)).toFixed(2));
+
+      const oldItemsStr = oldOrder.items.map(i => `${i.menuItemId}:${i.quantity}`).sort().join('|');
+      const newItemsStr = req.body.items.map(i => `${i.menuItemId}:${i.quantity}`).sort().join('|');
+      isCartChanged = oldItemsStr !== newItemsStr;
+
+      if (isCartChanged) {
+        // Refund old items
+        for (const item of oldOrder.items) {
+          const recipe = await Recipe.findOne({ menuItemId: item.menuItemId, isActive: true });
+          if (recipe && recipe.ingredients && recipe.ingredients.length > 0) {
+            for (const ing of recipe.ingredients) {
+              const refundQty = (ing.quantity / recipe.yield) * item.quantity;
+              const invItem = await InventoryItem.findById(ing.inventoryItemId);
+              if (invItem) {
+                const previousQuantity = invItem.quantity;
+                const newQuantity = previousQuantity + refundQty;
+                invItem.quantity = newQuantity;
+                await invItem.save();
+                await InventoryLog.create({
+                  inventoryItemId: invItem._id, itemName: invItem.name, action: 'restock', quantityChange: refundQty,
+                  previousQuantity, newQuantity, reason: `Order ${oldOrder.orderNumber} Edited (Refunded ${item.name})`
+                });
+              }
+            }
+          }
+        }
+      }
+    }
 
     const order = await Order.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    
+    if (isCartChanged) {
+      // Deduct new items
+      for (const item of order.items) {
+        const recipe = await Recipe.findOne({ menuItemId: item.menuItemId, isActive: true });
+        if (recipe && recipe.ingredients && recipe.ingredients.length > 0) {
+          for (const ing of recipe.ingredients) {
+            const deductionQty = (ing.quantity / recipe.yield) * item.quantity;
+            const invItem = await InventoryItem.findById(ing.inventoryItemId);
+            if (invItem) {
+              const previousQuantity = invItem.quantity;
+              const newQuantity = Math.max(0, previousQuantity - deductionQty);
+              invItem.quantity = newQuantity;
+              await invItem.save();
+              await InventoryLog.create({
+                inventoryItemId: invItem._id, itemName: invItem.name, action: 'usage', quantityChange: -deductionQty,
+                previousQuantity, newQuantity, reason: `Used in ${item.name} (Order ${order.orderNumber} Edited)`
+              });
+            }
+          }
+        }
+      }
+    }
     
     // Auto-restock inventory if order is newly cancelled
     if (!wasAlreadyCancelled && isNowCancelled) {
@@ -114,14 +199,22 @@ exports.updateOrder = async (req, res) => {
           }
         }
       }
+      
+      // Free the table if it was assigned
+      if (order.tableId) {
+        await Table.findByIdAndUpdate(order.tableId, { status: 'free', currentOrderId: null });
+        req.io.emit('tableStatusChanged', { tableId: order.tableId, status: 'free' });
+      }
     }
 
-    if (order.status === 'completed' && order.paymentStatus === 'paid') {
-      await Table.findByIdAndUpdate(order.tableId, { status: 'free', currentOrderId: null });
+    if (!wasAlreadyCompleted && order.status === 'completed') {
+      if (order.tableId) {
+        await Table.findByIdAndUpdate(order.tableId, { status: 'free', currentOrderId: null });
+        req.io.emit('tableStatusChanged', { tableId: order.tableId, status: 'free' });
+      }
       if (order.clientId) {
         await Client.findByIdAndUpdate(order.clientId, { $inc: { totalVisits: 1, totalSpent: order.total }, lastVisit: new Date() });
       }
-      req.io.emit('tableStatusChanged', { tableId: order.tableId, status: 'free' });
     }
     req.io.emit('orderUpdated', order);
     res.json({ success: true, data: order });

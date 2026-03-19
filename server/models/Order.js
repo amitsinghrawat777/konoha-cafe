@@ -11,8 +11,9 @@ const orderItemSchema = new mongoose.Schema({
 
 const orderSchema = new mongoose.Schema({
   orderNumber: { type: String, unique: true },
-  tableId: { type: mongoose.Schema.Types.ObjectId, ref: 'Table', required: true },
-  tableNumber: { type: Number, required: true },
+  orderType: { type: String, enum: ['dine-in', 'takeaway'], default: 'dine-in' },
+  tableId: { type: mongoose.Schema.Types.ObjectId, ref: 'Table', required: function() { return this.orderType === 'dine-in'; } },
+  tableNumber: { type: Number, required: function() { return this.orderType === 'dine-in'; } },
   bookingId: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', default: null },
   clientId: { type: mongoose.Schema.Types.ObjectId, ref: 'Client', default: null },
   items: [orderItemSchema],

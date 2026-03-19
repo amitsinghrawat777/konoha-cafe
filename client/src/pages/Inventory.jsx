@@ -253,7 +253,7 @@ export default function Inventory() {
     setIsAddingCategory(false);
     setNewCategoryName('');
     setImageFile(null);
-    setImagePreview(item.image ? `${SERVER_URL}${item.image}` : null);
+    setImagePreview(item.image ? (item.image.startsWith('http') ? item.image : `${SERVER_URL}${item.image}`) : null);
     setIsModalOpen(true);
   };
 

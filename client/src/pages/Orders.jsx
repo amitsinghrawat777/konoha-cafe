@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Plus, RefreshCw, Search, Clock, MoreHorizontal, X, Check, UtensilsCrossed } from 'lucide-react';
+import { Plus, RefreshCw, Search, Clock, MoreHorizontal, X, Check, UtensilsCrossed, CreditCard, IndianRupee, Smartphone, Banknote, Loader2 } from 'lucide-react';
 import api from '../utils/api';
+import toast from 'react-hot-toast';
 import { useSocket } from '../context/SocketContext';
 import { useAuth } from '../context/AuthContext';
+import NewOrderModal from '../components/NewOrderModal';
 
 /* ── Status → column mapping ── */
 const COLUMNS = [
@@ -59,14 +61,29 @@ function Avatar({ name = '?', size = 30 }) {
   );
 }
 
-function OrderCard({ order, onStatusUpdate, onCancel, role }) {
+function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdit }) {
   const elapsed   = Math.floor((Date.now() - new Date(order.createdAt)) / 60000);
   const next      = STATUS_FLOW[order.status];
   const [menu, setMenu] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const canManage = role !== 'chef';
+  const showPayBtn = order.status === 'bill-requested' && order.paymentStatus !== 'paid';
+
+  const handleStatusClick = async (e, status, paymentMethod) => {
+    e.stopPropagation();
+    if (updating) return;
+    setUpdating(true);
+    await onStatusUpdate(order._id, status, paymentMethod);
+    setUpdating(false);
+    setMenu(false);
+  };
 
   return (
-    <div className="bg-white border border-[#e5e7e0] rounded-xl p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.05)] space-y-3 hover:shadow-[0_2px_8px_rgba(0,0,0,0.08)] transition-shadow">
+    <div 
+      onClick={(e) => { if (!e.target.closest('button')) onEdit(order); }}
+      className="bg-white border border-[#e5e7e0] rounded-xl p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.05)] space-y-3 hover:shadow-[0_2px_8px_rgba(0,0,0,0.08)] transition-shadow cursor-pointer relative group">
       {/* Top row */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -83,33 +100,50 @@ function OrderCard({ order, onStatusUpdate, onCancel, role }) {
           </div>
         </div>
         <div className="relative">
-          <button onClick={() => setMenu(v => !v)}
-            className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors text-gray-400">
+          <button onClick={(e) => { e.stopPropagation(); setConfirmCancel(false); setMenu(v => !v); }}
+            className={`p-1.5 rounded-lg transition-colors ${menu ? 'bg-gray-100 text-gray-700' : 'hover:bg-gray-100 text-gray-400'}`}>
             <MoreHorizontal size={14} />
           </button>
           {menu && (
-            <div className="absolute right-0 top-full mt-1 bg-white border border-[#e5e7e0] rounded-xl shadow-lg z-10 py-1 w-36">
-              {next && (
-                <button onClick={() => { onStatusUpdate(order._id, next); setMenu(false); }}
-                  className="w-full text-left px-3 py-2 text-xs hover:bg-gray-50 text-gray-700">
-                  → {STATUS_LABELS[next]}
-                </button>
-              )}
-              {canManage && (
-                <button onClick={() => { onCancel(order._id); setMenu(false); }}
-                  className="w-full text-left px-3 py-2 text-xs hover:bg-red-50 text-red-500">
-                  Cancel order
-                </button>
+            <div className="absolute right-0 top-full mt-1 bg-white border border-[#e5e7e0] rounded-xl shadow-xl z-20 py-1 w-44 origin-top-right animate-scale-in" onClick={e => e.stopPropagation()}>
+              {confirmCancel ? (
+                <div className="px-3 py-2.5 animate-fade-in">
+                  <p className="text-[11px] font-bold text-red-600 mb-2 leading-tight">Are you completely sure you want to cancel this order?</p>
+                  <div className="flex gap-1.5">
+                    <button onClick={() => setConfirmCancel(false)} className="flex-1 py-1.5 bg-gray-100 font-bold hover:bg-gray-200 active:scale-95 text-gray-700 rounded-lg text-xs transition-all tracking-wide shadow-sm hover:shadow">No</button>
+                    <button onClick={async () => { setUpdating(true); await onCancel(order._id); setMenu(false); }} className="flex-1 py-1.5 bg-red-600 font-bold hover:bg-red-700 active:scale-95 text-white rounded-lg text-xs shadow-sm transition-all tracking-wide hover:shadow">Yes, cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {next && (
+                    <button onClick={(e) => handleStatusClick(e, next)}
+                      disabled={updating}
+                      className="w-full text-left px-3 py-2.5 text-xs font-semibold hover:bg-green-50 text-gray-700 flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                      {updating ? <Loader2 size={12} className="animate-spin text-green-600" /> : <span className="w-1.5 h-1.5 rounded-full bg-green-500 inline-block" />}
+                      Mark as {STATUS_LABELS[next]}
+                    </button>
+                  )}
+                  {canManage && (
+                    <button onClick={(e) => { e.stopPropagation(); setConfirmCancel(true); }}
+                      className="w-full text-left px-3 py-2 text-xs font-semibold hover:bg-red-50 text-red-600 transition-colors mt-0.5 border-t border-gray-100">
+                      Cancel Order
+                    </button>
+                  )}
+                </>
               )}
             </div>
           )}
         </div>
       </div>
 
-      {/* Total */}
-      <p className="text-base font-bold text-gray-900">
+      {/* Total + Payment badge */}
+      <p className="text-base font-bold text-gray-900 flex items-center gap-2">
         ₹ {(order.total ?? 0).toLocaleString('en-IN')}
-        <span className="ml-2 text-xs font-normal text-gray-400">Table {order.tableNumber}</span>
+        <span className="text-xs font-normal text-gray-400">Table {order.tableNumber}</span>
+        {order.paymentStatus === 'paid' && (
+          <span className="text-[9px] font-semibold bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full">PAID</span>
+        )}
       </p>
 
       {/* Items preview */}
@@ -131,182 +165,83 @@ function OrderCard({ order, onStatusUpdate, onCancel, role }) {
       {/* Client info */}
       <div className="flex items-center justify-between pt-2 border-t border-[#f3f4f6]">
         <div className="flex items-center gap-2">
-          <Avatar name={order.customer?.name || order.notes || 'Guest'} size={28} />
+          <Avatar name={order.clientId?.name || order.notes || 'Guest'} size={28} />
           <div>
             <p className="text-xs font-medium text-gray-700 leading-tight">
-              {order.customer?.name || 'Walk-in Guest'}
+              {order.clientId?.name || 'Walk-in Guest'}
             </p>
-            {order.customer?.phone && (
-              <p className="text-[10px] text-gray-400">{order.customer.phone}</p>
+            {order.clientId?.phone && (
+              <p className="text-[10px] text-gray-400">{order.clientId.phone}</p>
             )}
           </div>
         </div>
-        {next && (
+        {next && order.status !== 'bill-requested' && order.paymentStatus !== 'paid' && (
           <button
-            onClick={() => onStatusUpdate(order._id, next)}
-            className="text-[10px] font-semibold text-green-700 bg-green-50 border border-green-200 px-2 py-1 rounded-lg hover:bg-green-100 transition-colors flex items-center gap-1"
+            onClick={(e) => handleStatusClick(e, next)}
+            disabled={updating}
+            className={`text-[10px] font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all shadow-sm active:scale-95 border ${
+              updating ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed' : 'text-green-700 bg-green-50 hover:bg-green-100 hover:border-green-300 border-green-200 cursor-pointer'
+            }`}
           >
-            <Check size={10} /> {STATUS_LABELS[next]}
+            {updating ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />}
+            {updating ? 'Updating...' : STATUS_LABELS[next]}
           </button>
+        )}
+        {showPayBtn && (
+          <div className="flex flex-col gap-1.5 items-end" onClick={e => e.stopPropagation()}>
+            <div className="flex gap-1.5 items-center">
+              <button
+                onClick={(e) => handleStatusClick(e, 'completed', 'cash')}
+                disabled={updating}
+                className="text-[10px] font-bold text-gray-700 bg-white border border-gray-200 px-2.5 py-1.5 rounded-lg shadow-sm hover:bg-gray-50 active:scale-95 transition-all flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {updating ? <Loader2 size={10} className="animate-spin" /> : <Banknote size={10} />} Cash
+              </button>
+              <button
+                onClick={(e) => handleStatusClick(e, 'completed', 'upi')}
+                disabled={updating}
+                className="text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-1.5 rounded-lg shadow-sm hover:bg-purple-100 active:scale-95 transition-all flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {updating ? <Loader2 size={10} className="animate-spin" /> : <Smartphone size={10} />} UPI
+              </button>
+            </div>
+            <button
+              onClick={async (e) => {
+                e.stopPropagation();
+                setPaying(true);
+                try { await onPayRazorpay(order); }
+                catch (e) { console.error(e); }
+                finally { setPaying(false); }
+              }}
+              disabled={paying}
+              className="text-[10px] font-bold text-white bg-blue-600 px-2 shadow-sm flex-1 w-full py-1.5 rounded-lg hover:bg-blue-700 active:scale-95 transition-all flex justify-center items-center gap-1.5 disabled:opacity-50"
+            >
+              {paying ? <Loader2 size={10} className="animate-spin" /> : <CreditCard size={10} />} {paying ? 'Wait…' : `Razorpay ₹${order.total}`}
+            </button>
+          </div>
         )}
       </div>
     </div>
   );
 }
 
-function NewOrderModal({ onSave, onClose }) {
-  const [tables,    setTables]    = useState([]);
-  const [menuItems, setMenuItems] = useState([]);
-  const [form,      setForm]      = useState({ tableId: '', tableNumber: 0, items: [], notes: '' });
-  const [saving,    setSaving]    = useState(false);
-  const [search,    setSearch]    = useState('');
 
-  useEffect(() => {
-    Promise.all([api.get('/tables'), api.get('/menu?isAvailable=true')]).then(([t, m]) => {
-      setTables(t.data.data.filter(tbl => tbl.status === 'free'));
-      setMenuItems(m.data.data);
-    });
-  }, []);
-
-  const addItem = (item) => setForm(prev => {
-    const ex = prev.items.find(i => i.menuItemId === item._id);
-    if (ex) return { ...prev, items: prev.items.map(i => i.menuItemId === item._id ? { ...i, quantity: i.quantity + 1 } : i) };
-    return { ...prev, items: [...prev.items, { menuItemId: item._id, name: item.name, price: item.price, quantity: 1 }] };
-  });
-  const removeItem = (id) => setForm(prev => ({ ...prev, items: prev.items.filter(i => i.menuItemId !== id) }));
-  const updateQty  = (id, qty) => {
-    if (qty < 1) { removeItem(id); return; }
-    setForm(prev => ({ ...prev, items: prev.items.map(i => i.menuItemId === id ? { ...i, quantity: qty } : i) }));
-  };
-
-  const subtotal = form.items.reduce((s, i) => s + i.price * i.quantity, 0);
-  const tax      = Math.round(subtotal * 0.05 * 100) / 100;
-  const total    = subtotal + tax;
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!form.tableId)      { alert('Select a table'); return; }
-    if (!form.items.length) { alert('Add at least one item'); return; }
-    setSaving(true);
-    try { await onSave(form); onClose(); }
-    catch (err) { alert(err.response?.data?.message || 'Error'); }
-    finally { setSaving(false); }
-  };
-
-  const filtered   = menuItems.filter(m => m.name.toLowerCase().includes(search.toLowerCase()));
-  const categories = [...new Set(filtered.map(m => m.category))];
-
-  return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#e5e7e0]">
-          <h2 className="text-base font-semibold text-gray-900">New Order</h2>
-          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-400 transition-colors"><X size={16} /></button>
-        </div>
-        <div className="flex flex-1 overflow-hidden">
-          {/* Menu list */}
-          <div className="flex-1 flex flex-col border-r border-[#e5e7e0] overflow-hidden">
-            <div className="px-4 py-3 border-b border-[#e5e7e0]">
-              <div className="relative">
-                <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input className="input pl-8" placeholder="Search menu..." value={search} onChange={e => setSearch(e.target.value)} />
-              </div>
-            </div>
-            <div className="overflow-y-auto flex-1 px-4 py-3 space-y-4">
-              {categories.map(cat => (
-                <div key={cat}>
-                  <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-2 capitalize">{cat}</p>
-                  <div className="space-y-0.5">
-                    {filtered.filter(m => m.category === cat).map(item => (
-                      <button key={item._id} onClick={() => addItem(item)}
-                        className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left group">
-                        <div className="flex items-center gap-2">
-                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.isVeg ? 'bg-green-400' : 'bg-red-400'}`} />
-                          <span className="text-sm text-gray-700 group-hover:text-gray-900">{item.name}</span>
-                        </div>
-                        <span className="text-sm font-semibold text-green-600 shrink-0">₹{item.price}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-          {/* Right: table select + cart */}
-          <div className="w-60 flex flex-col">
-            <div className="px-4 py-3 border-b border-[#e5e7e0]">
-              <p className="text-xs font-medium text-gray-500 mb-2">Free Tables</p>
-              {tables.length === 0 ? (
-                <p className="text-xs text-gray-400">No free tables</p>
-              ) : (
-                <div className="grid grid-cols-4 gap-1 max-h-24 overflow-y-auto">
-                  {tables.map(t => (
-                    <button key={t._id} onClick={() => setForm(p => ({ ...p, tableId: t._id, tableNumber: t.number ?? t.tableNumber }))}
-                      className={`text-xs py-1.5 rounded-md border transition-all ${
-                        form.tableId === t._id ? 'bg-green-100 border-green-200 text-green-700' : 'border-[#e5e7e0] text-gray-400 hover:border-gray-300'
-                      }`}>
-                      T{t.number ?? t.tableNumber}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="px-4 py-2 border-b border-[#e5e7e0]">
-              <input className="input text-xs" placeholder="Notes (optional)" value={form.notes}
-                onChange={e => setForm({ ...form, notes: e.target.value })} />
-            </div>
-            <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2">
-              {form.items.length === 0 ? (
-                <p className="text-xs text-gray-400 text-center mt-4">Tap items to add →</p>
-              ) : (
-                form.items.map(item => (
-                  <div key={item.menuItemId} className="flex items-center gap-2">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs text-gray-700 truncate">{item.name}</p>
-                      <p className="text-xs text-gray-400">₹{item.price}</p>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button onClick={() => updateQty(item.menuItemId, item.quantity - 1)}
-                        className="w-5 h-5 bg-gray-100 rounded text-gray-500 hover:bg-gray-200 text-xs flex items-center justify-center">−</button>
-                      <span className="text-xs text-gray-700 w-4 text-center">{item.quantity}</span>
-                      <button onClick={() => updateQty(item.menuItemId, item.quantity + 1)}
-                        className="w-5 h-5 bg-gray-100 rounded text-gray-500 hover:bg-gray-200 text-xs flex items-center justify-center">+</button>
-                    </div>
-                    <button onClick={() => removeItem(item.menuItemId)} className="text-red-400 hover:text-red-500"><X size={11} /></button>
-                  </div>
-                ))
-              )}
-            </div>
-            <div className="px-4 py-3 border-t border-[#e5e7e0] space-y-1.5">
-              <div className="flex justify-between text-xs text-gray-400"><span>Subtotal</span><span>₹{subtotal.toFixed(0)}</span></div>
-              <div className="flex justify-between text-xs text-gray-400"><span>GST (5%)</span><span>₹{tax.toFixed(0)}</span></div>
-              <div className="flex justify-between text-sm font-bold text-gray-900 pt-1 border-t border-[#e5e7e0]"><span>Total</span><span>₹{total.toFixed(0)}</span></div>
-              <button onClick={handleSubmit} disabled={saving || !form.tableId || !form.items.length}
-                className="btn-primary w-full justify-center mt-1 disabled:opacity-50 disabled:cursor-not-allowed">
-                {saving ? 'Placing…' : 'Place Order'}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export default function Orders() {
   const [orders,    setOrders]    = useState([]);
   const [loading,   setLoading]   = useState(true);
   const [search,    setSearch]    = useState('');
   const [showModal, setShowModal] = useState(false);
+  const [editingOrder, setEditingOrder] = useState(null);
+  const [activeTab, setActiveTab] = useState('active');
   const { socket } = useSocket() || {};
   const { user } = useAuth();
   const canManage = user?.role !== 'chef';
 
   const fetchOrders = useCallback(async () => {
     try {
-      const res = await api.get('/orders?limit=200');
-      const data = res.data.data || [];
-      setOrders(data.filter(o => !['completed', 'cancelled'].includes(o.status)));
+      const res = await api.get('/orders?limit=500');
+      setOrders(res.data.data || []);
     } catch (err) { console.error(err); }
     finally { setLoading(false); }
   }, []);
@@ -320,8 +255,16 @@ export default function Orders() {
     return () => { socket.off('orderCreated', fetchOrders); socket.off('orderUpdated', fetchOrders); };
   }, [socket, fetchOrders]);
 
-  const handleStatusUpdate = async (id, status) => {
-    try { await api.put(`/orders/${id}`, { status }); fetchOrders(); }
+  const handleStatusUpdate = async (id, status, paymentMethod = null) => {
+    try { 
+      const payload = { status };
+      if (paymentMethod) {
+        payload.paymentStatus = 'paid';
+        payload.paymentMethod = paymentMethod;
+      }
+      await api.put(`/orders/${id}`, payload); 
+      fetchOrders(); 
+    }
     catch (err) { console.error(err); }
   };
 
@@ -330,45 +273,125 @@ export default function Orders() {
     catch (err) { console.error(err); }
   };
 
-  const filtered = search
+  const handlePayRazorpay = async (order) => {
+    try {
+      // 1. Get Razorpay key
+      const keyRes = await api.get('/payments/key');
+      const razorpayKey = keyRes.data.key;
+
+      // 2. Create Razorpay order
+      const createRes = await api.post('/payments/create-order', {
+        amount: order.total,
+        receipt: order.orderNumber,
+        orderId: order._id,
+      });
+      const razorpayOrder = createRes.data.data;
+
+      // 3. Open checkout
+      const options = {
+        key: razorpayKey,
+        amount: razorpayOrder.amount,
+        currency: razorpayOrder.currency,
+        name: 'Konoha Cafe',
+        description: `Order ${order.orderNumber}`,
+        order_id: razorpayOrder.id,
+        handler: async (response) => {
+          // 4. Verify payment
+          try {
+            await api.post('/payments/verify', {
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+              orderId: order._id,
+            });
+            toast.success('Payment successful! Order completed.');
+            fetchOrders();
+          } catch (err) {
+            toast.error('Payment verification failed');
+          }
+        },
+        prefill: {
+          name: order.customer?.name || 'Guest',
+          contact: order.customer?.phone || '',
+        },
+        theme: { color: '#16a34a' },
+        modal: {
+          ondismiss: () => toast('Payment cancelled', { icon: '⚠️' }),
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.open();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to initiate payment');
+      throw err;
+    }
+  };
+
+  const searchFiltered = search
     ? orders.filter(o =>
         String(o.orderNumber).includes(search) ||
         String(o.tableNumber).includes(search) ||
-        o.customer?.name?.toLowerCase().includes(search.toLowerCase())
+        o.clientId?.name?.toLowerCase().includes(search.toLowerCase()) ||
+        o.clientId?.phone?.includes(search)
       )
     : orders;
+    
+  const activeOrders = searchFiltered.filter(o => !['completed', 'cancelled'].includes(o.status));
+  const historyOrders = searchFiltered.filter(o => ['completed', 'cancelled'].includes(o.status));
 
   return (
     <div className="space-y-5 h-full flex flex-col">
-      {/* Header */}
-      <div className="flex items-center justify-between shrink-0">
-        <h1 className="text-lg font-bold text-gray-900">
-          Orders <span className="text-gray-400 font-normal text-base">({orders.length})</span>
-        </h1>
+      {/* Header area with tabs */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0 bg-white p-3 rounded-xl border border-[#e5e7e0] shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+        <div className="flex items-center gap-4">
+          <h1 className="text-lg font-bold text-gray-900 hidden sm:block">Orders</h1>
+          <div className="flex bg-gray-100 p-1 rounded-lg">
+            <button
+              onClick={() => setActiveTab('active')}
+              className={`px-4 py-1.5 text-sm font-medium rounded-md transition-all ${
+                activeTab === 'active' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              Active ({activeOrders.length})
+            </button>
+            <button
+              onClick={() => setActiveTab('history')}
+              className={`px-4 py-1.5 text-sm font-medium rounded-md transition-all ${
+                activeTab === 'history' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              History ({historyOrders.length})
+            </button>
+          </div>
+        </div>
+
         <div className="flex items-center gap-2">
           <div className="relative">
             <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input className="input pl-8 w-44" placeholder="Search orders…" value={search}
+            <input className="input pl-8 w-full sm:w-44" placeholder="Search orders…" value={search}
               onChange={e => setSearch(e.target.value)} />
           </div>
-          <button onClick={fetchOrders} className="btn-secondary"><RefreshCw size={14} /></button>
-          {canManage && (
-            <button onClick={() => setShowModal(true)} className="btn-primary">
-              <Plus size={14} /> New order
+          <button onClick={fetchOrders} className="btn-secondary" title="Refresh">
+            <RefreshCw size={14} />
+          </button>
+          {canManage && activeTab === 'active' && (
+            <button onClick={() => { setEditingOrder(null); setShowModal(true); }} className="btn-primary flex items-center gap-1.5">
+              <Plus size={14} /> <span className="hidden sm:inline">New order</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Kanban */}
+      {/* Main Content Area */}
       {loading ? (
-        <div className="flex items-center justify-center h-40">
+        <div className="flex items-center justify-center h-40 flex-1">
           <div className="w-7 h-7 border-2 border-green-600 border-t-transparent rounded-full animate-spin" />
         </div>
-      ) : (
-        <div className="flex gap-4 overflow-x-auto pb-2" style={{ minHeight: 'calc(100vh - 180px)' }}>
+      ) : activeTab === 'active' ? (
+        <div className="flex gap-4 overflow-x-auto pb-2 flex-1" style={{ minHeight: 'calc(100vh - 180px)' }}>
           {COLUMNS.map(col => {
-            const colOrders = filtered.filter(o => col.statuses.includes(o.status));
+            const colOrders = activeOrders.filter(o => col.statuses.includes(o.status));
             return (
               <div key={col.key} className="flex flex-col min-w-[280px] max-w-[300px] flex-1">
                 {/* Column header */}
@@ -378,13 +401,12 @@ export default function Orders() {
                     style={{ backgroundColor: col.color }}>
                     {colOrders.length}
                   </span>
-                  {/* Colored top bar */}
                 </div>
                 {/* Column bar */}
                 <div className="h-1 rounded-full mb-3" style={{ backgroundColor: col.color }} />
 
                 {/* Cards */}
-                <div className="flex-1 space-y-3 overflow-y-auto">
+                <div className="flex-1 space-y-3 overflow-y-auto pr-1">
                   {colOrders.length === 0 ? (
                     <div className="text-center text-xs text-gray-400 py-8 bg-gray-50 rounded-xl border border-dashed border-gray-200">
                       No orders
@@ -394,7 +416,9 @@ export default function Orders() {
                       <OrderCard key={order._id} order={order}
                         onStatusUpdate={handleStatusUpdate}
                         onCancel={handleCancel}
+                        onPayRazorpay={handlePayRazorpay}
                         role={user?.role}
+                        onEdit={(o) => { setEditingOrder(o); setShowModal(true); }}
                       />
                     ))
                   )}
@@ -403,12 +427,91 @@ export default function Orders() {
             );
           })}
         </div>
+      ) : (
+        <div className="flex-1 bg-white rounded-xl border border-[#e5e7e0] shadow-sm overflow-hidden flex flex-col">
+          <div className="overflow-auto flex-1 h-[calc(100vh-180px)]">
+            <table className="w-full text-left border-collapse">
+              <thead className="sticky top-0 bg-gray-50 z-10">
+                <tr className="border-b border-[#e5e7e0] text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                  <th className="p-4 w-40">Date & Time</th>
+                  <th className="p-4">Order ID & Status</th>
+                  <th className="p-4">Customer</th>
+                  <th className="p-4">Total & Payment</th>
+                  <th className="p-4 w-24">Items</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e5e7e0]">
+                {historyOrders.length === 0 ? (
+                  <tr>
+                    <td colSpan="5" className="p-8 text-center text-gray-400 text-sm">
+                      No history found.
+                    </td>
+                  </tr>
+                ) : (
+                  historyOrders.map(order => (
+                    <tr key={order._id} className="hover:bg-gray-50 transition-colors">
+                      <td className="p-4 text-xs text-gray-600">
+                        <div>{new Date(order.createdAt).toLocaleDateString()}</div>
+                        <div className="text-gray-400 mt-0.5">{new Date(order.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
+                      </td>
+                      <td className="p-4">
+                        <div className="font-semibold text-gray-900 text-sm">{order.orderNumber}</div>
+                        <div className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex mt-1 uppercase ${
+                          order.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                        }`}>
+                          {STATUS_LABELS[order.status] || order.status}
+                        </div>
+                      </td>
+                      <td className="p-4">
+                        <div className="flex items-center gap-2">
+                          <Avatar name={order.customer?.name || order.notes || 'Guest'} size={24} />
+                          <div>
+                            <div className="text-xs font-semibold text-gray-700">{order.customer?.name || 'Walk-in Guest'}</div>
+                            {order.customer?.phone && <div className="text-[10px] text-gray-500">{order.customer.phone}</div>}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="p-4">
+                        <div className="font-bold text-sm text-gray-900">₹{order.total}</div>
+                        <div className="flex items-center gap-1.5 mt-1">
+                          {order.paymentStatus === 'paid' ? (
+                            <span className="text-[9px] font-semibold bg-green-100 text-green-700 border border-green-200 px-1.5 py-0.5 rounded-sm">PAID</span>
+                          ) : (
+                            <span className="text-[9px] font-semibold bg-gray-100 text-gray-500 border border-gray-200 px-1.5 py-0.5 rounded-sm">UNPAID</span>
+                          )}
+                          <span className="text-[10px] text-gray-500 capitalize">{order.paymentMethod || 'cash'}</span>
+                        </div>
+                      </td>
+                      <td className="p-4 text-xs text-gray-500">
+                        {order.items?.length > 0 ? (
+                          <div className="flex items-center gap-1 truncate w-40" title={order.items.map(i => `${i.quantity}x ${i.name}`).join(', ')}>
+                            <span className="font-semibold text-gray-700">{order.items.length}</span> items
+                          </div>
+                        ) : '-'}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       {showModal && (
         <NewOrderModal
-          onSave={f => api.post('/orders', f).then(() => fetchOrders())}
-          onClose={() => setShowModal(false)}
+          existingOrder={editingOrder}
+          onSave={async (f) => {
+            if (editingOrder) {
+               await api.put(`/orders/${editingOrder._id}`, f);
+               toast.success('Order updated');
+            } else {
+               await api.post('/orders', f);
+               toast.success('Order placed');
+            }
+            fetchOrders();
+          }}
+          onClose={() => { setShowModal(false); setEditingOrder(null); }}
         />
       )}
     </div>

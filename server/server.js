@@ -50,6 +50,7 @@ app.use('/api/restaurant', require('./routes/restaurant'));
 app.use('/api/inventory', require('./routes/inventory'));
 app.use('/api/categories', require('./routes/category'));
 app.use('/api/recipes', require('./routes/recipe'));
+app.use('/api/payments', require('./routes/payments'));
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', message: 'ServeOS API is running', timestamp: new Date().toISOString() });

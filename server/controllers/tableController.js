@@ -60,6 +60,18 @@ exports.updateTable = async (req, res) => {
 exports.updateTableStatus = async (req, res) => {
   try {
     const { status } = req.body;
+
+    if (status === 'free') {
+      const Order = require('../models/Order');
+      const activeOrder = await Order.findOne({
+        tableId: req.params.id,
+        status: { $nin: ['completed', 'cancelled'] }
+      });
+      if (activeOrder) {
+        return res.status(400).json({ success: false, message: 'Cannot mark table as free while there is an active order.' });
+      }
+    }
+
     const table = await Table.findByIdAndUpdate(req.params.id, { status }, { new: true });
     if (!table) return res.status(404).json({ success: false, message: 'Table not found' });
     req.io.emit('tableStatusChanged', { tableId: table._id, status: table.status, tableNumber: table.number });

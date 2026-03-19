@@ -63,13 +63,9 @@ export default function RestaurantMap() {
       setTables(prev => prev.map(t => t._id === selected._id ? { ...t, status } : t));
       setSelected(prev => ({ ...prev, status }));
       toast.success(`Table ${selected.number} → ${status}`);
-    } catch { toast.error('Update failed'); }
-  };
-
-  const handleAddTable = async (e) => {
-    e.preventDefault();
-    try {
-      const idx = tables.length;
+      } catch (err) {
+        toast.error(err.response?.data?.message || 'Update failed');
+      }
       const res = await api.post('/tables', {
         ...form,
         capacity: +form.capacity,
