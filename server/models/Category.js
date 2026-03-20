@@ -7,6 +7,11 @@ const categorySchema = new mongoose.Schema({
     unique: true, 
     trim: true 
   },
+  printStation: { 
+    type: mongoose.Schema.Types.ObjectId, 
+    ref: 'PrintStation', 
+    default: null 
+  },
 }, { timestamps: true });
 
 module.exports = mongoose.model('Category', categorySchema);

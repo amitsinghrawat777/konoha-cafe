@@ -18,6 +18,14 @@ const restaurantSchema = new mongoose.Schema({
     facebook:  { type: String, default: '' },
     whatsapp:  { type: String, default: '' },
   },
+  invoice: {
+    logoUrl:     { type: String, default: '' },
+    brandColor:  { type: String, default: '#000000' },
+    taxNumber:   { type: String, default: '' },
+    headerText:  { type: String, default: 'Thank you for dining with us!' },
+    footerText:  { type: String, default: 'Please visit again.' },
+    terms:       { type: String, default: 'Non-refundable' },
+  },
 }, { timestamps: true });
 
 module.exports = mongoose.model('Restaurant', restaurantSchema);

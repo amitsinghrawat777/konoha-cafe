@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useSocket } from '../context/SocketContext';
 import { useAuth } from '../context/AuthContext';
 import NewOrderModal from '../components/NewOrderModal';
+import CheckoutModal from '../components/CheckoutModal';
 
 /* ── Status → column mapping ── */
 const COLUMNS = [
@@ -61,7 +62,7 @@ function Avatar({ name = '?', size = 30 }) {
   );
 }
 
-function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdit }) {
+function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdit, onInitiateCheckout }) {
   const elapsed   = Math.floor((Date.now() - new Date(order.createdAt)) / 60000);
   const next      = STATUS_FLOW[order.status];
   const [menu, setMenu] = useState(false);
@@ -117,7 +118,15 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
               ) : (
                 <>
                   {next && (
-                    <button onClick={(e) => handleStatusClick(e, next)}
+                    <button onClick={(e) => {
+                        if (next === 'bill-requested') {
+                          e.stopPropagation();
+                          onInitiateCheckout(order, 'bill-request');
+                          setMenu(false);
+                        } else {
+                          handleStatusClick(e, next);
+                        }
+                      }}
                       disabled={updating}
                       className="w-full text-left px-3 py-2.5 text-xs font-semibold hover:bg-green-50 text-gray-700 flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                       {updating ? <Loader2 size={12} className="animate-spin text-green-600" /> : <span className="w-1.5 h-1.5 rounded-full bg-green-500 inline-block" />}
@@ -177,7 +186,14 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
         </div>
         {next && order.status !== 'bill-requested' && order.paymentStatus !== 'paid' && (
           <button
-            onClick={(e) => handleStatusClick(e, next)}
+            onClick={(e) => {
+              if (next === 'bill-requested') {
+                e.stopPropagation();
+                onInitiateCheckout(order);
+              } else {
+                handleStatusClick(e, next);
+              }
+            }}
             disabled={updating}
             className={`text-[10px] font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all shadow-sm active:scale-95 border ${
               updating ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed' : 'text-green-700 bg-green-50 hover:bg-green-100 hover:border-green-300 border-green-200 cursor-pointer'
@@ -191,14 +207,14 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
           <div className="flex flex-col gap-1.5 items-end" onClick={e => e.stopPropagation()}>
             <div className="flex gap-1.5 items-center">
               <button
-                onClick={(e) => handleStatusClick(e, 'completed', 'cash')}
+                onClick={(e) => { e.stopPropagation(); onInitiateCheckout(order); }}
                 disabled={updating}
                 className="text-[10px] font-bold text-gray-700 bg-white border border-gray-200 px-2.5 py-1.5 rounded-lg shadow-sm hover:bg-gray-50 active:scale-95 transition-all flex items-center gap-1.5 disabled:opacity-50"
               >
                 {updating ? <Loader2 size={10} className="animate-spin" /> : <Banknote size={10} />} Cash
               </button>
               <button
-                onClick={(e) => handleStatusClick(e, 'completed', 'upi')}
+                onClick={(e) => { e.stopPropagation(); onInitiateCheckout(order); }}
                 disabled={updating}
                 className="text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-1.5 rounded-lg shadow-sm hover:bg-purple-100 active:scale-95 transition-all flex items-center gap-1.5 disabled:opacity-50"
               >
@@ -206,13 +222,7 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
               </button>
             </div>
             <button
-              onClick={async (e) => {
-                e.stopPropagation();
-                setPaying(true);
-                try { await onPayRazorpay(order); }
-                catch (e) { console.error(e); }
-                finally { setPaying(false); }
-              }}
+              onClick={(e) => { e.stopPropagation(); onInitiateCheckout(order); }}
               disabled={paying}
               className="text-[10px] font-bold text-white bg-blue-600 px-2 shadow-sm flex-1 w-full py-1.5 rounded-lg hover:bg-blue-700 active:scale-95 transition-all flex justify-center items-center gap-1.5 disabled:opacity-50"
             >
@@ -234,6 +244,7 @@ export default function Orders() {
   const [showModal, setShowModal] = useState(false);
   const [editingOrder, setEditingOrder] = useState(null);
   const [activeTab, setActiveTab] = useState('active');
+  const [checkoutOrder, setCheckoutOrder] = useState(null);
   const { socket } = useSocket() || {};
   const { user } = useAuth();
   const canManage = user?.role !== 'chef';
@@ -273,59 +284,8 @@ export default function Orders() {
     catch (err) { console.error(err); }
   };
 
-  const handlePayRazorpay = async (order) => {
-    try {
-      // 1. Get Razorpay key
-      const keyRes = await api.get('/payments/key');
-      const razorpayKey = keyRes.data.key;
-
-      // 2. Create Razorpay order
-      const createRes = await api.post('/payments/create-order', {
-        amount: order.total,
-        receipt: order.orderNumber,
-        orderId: order._id,
-      });
-      const razorpayOrder = createRes.data.data;
-
-      // 3. Open checkout
-      const options = {
-        key: razorpayKey,
-        amount: razorpayOrder.amount,
-        currency: razorpayOrder.currency,
-        name: 'Konoha Cafe',
-        description: `Order ${order.orderNumber}`,
-        order_id: razorpayOrder.id,
-        handler: async (response) => {
-          // 4. Verify payment
-          try {
-            await api.post('/payments/verify', {
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              orderId: order._id,
-            });
-            toast.success('Payment successful! Order completed.');
-            fetchOrders();
-          } catch (err) {
-            toast.error('Payment verification failed');
-          }
-        },
-        prefill: {
-          name: order.customer?.name || 'Guest',
-          contact: order.customer?.phone || '',
-        },
-        theme: { color: '#16a34a' },
-        modal: {
-          ondismiss: () => toast('Payment cancelled', { icon: '⚠️' }),
-        },
-      };
-
-      const rzp = new window.Razorpay(options);
-      rzp.open();
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to initiate payment');
-      throw err;
-    }
+  const handleInitiateCheckout = (order) => {
+    setCheckoutOrder(order);
   };
 
   const searchFiltered = search
@@ -416,9 +376,9 @@ export default function Orders() {
                       <OrderCard key={order._id} order={order}
                         onStatusUpdate={handleStatusUpdate}
                         onCancel={handleCancel}
-                        onPayRazorpay={handlePayRazorpay}
                         role={user?.role}
                         onEdit={(o) => { setEditingOrder(o); setShowModal(true); }}
+                        onInitiateCheckout={(o) => setCheckoutOrder(o)}
                       />
                     ))
                   )}
@@ -514,6 +474,13 @@ export default function Orders() {
           onClose={() => { setShowModal(false); setEditingOrder(null); }}
         />
       )}
+
+      <CheckoutModal
+        isOpen={!!checkoutOrder}
+        onClose={() => setCheckoutOrder(null)}
+        order={checkoutOrder}
+        onPaymentComplete={() => fetchOrders()}
+      />
     </div>
   );
 }

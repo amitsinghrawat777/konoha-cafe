@@ -57,10 +57,9 @@ export default function Inventory() {
   const [isAddingCategory, setIsAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
 
-  // Global logs & Low Stock modals
+  // Global logs state
   const [isGlobalLogsOpen, setIsGlobalLogsOpen] = useState(false);
   const [globalLogs, setGlobalLogs] = useState([]);
-  const [isLowStockOpen, setIsLowStockOpen] = useState(false);
 
   // Category settings modal state
   const [isCategorySettingsOpen, setIsCategorySettingsOpen] = useState(false);
@@ -254,7 +253,7 @@ export default function Inventory() {
     setIsAddingCategory(false);
     setNewCategoryName('');
     setImageFile(null);
-    setImagePreview(item.image ? (item.image.startsWith('http') ? item.image : `${SERVER_URL}${item.image}`) : null);
+    setImagePreview(item.image ? `${SERVER_URL}${item.image}` : null);
     setIsModalOpen(true);
   };
 
@@ -284,22 +283,9 @@ export default function Inventory() {
   const filteredItems = items.filter(item => {
     const matchesSearch = item.name.toLowerCase().includes(search.toLowerCase()) ||
       item.category.toLowerCase().includes(search.toLowerCase());
-    
-    let matchesTab = false;
-    if (activeTab === 'all') matchesTab = true;
-    else if (activeTab === 'low-stock') matchesTab = item.quantity <= (item.minStock ?? 0) && item.minStock > 0;
-    else matchesTab = item.type === activeTab;
-    
+    const matchesTab = activeTab === 'all' || item.type === activeTab;
     return matchesSearch && matchesTab;
-  }).sort((a, b) => {
-    const aLow = a.quantity <= (a.minStock ?? 0) && a.minStock > 0;
-    const bLow = b.quantity <= (b.minStock ?? 0) && b.minStock > 0;
-    if (aLow && !bLow) return -1;
-    if (!aLow && bLow) return 1;
-    return 0;
   });
-
-  const lowStockItems = items.filter(it => it.quantity <= (it.minStock ?? 0) && it.minStock > 0);
 
   return (
     <div className="p-6 space-y-6">
@@ -310,11 +296,6 @@ export default function Inventory() {
           <p className="text-muted-foreground">Manage stock, suppliers, and costs.</p>
         </div>
         <div className="flex items-center gap-2">
-          {lowStockItems.length > 0 && (
-            <Button variant="destructive" onClick={() => setIsLowStockOpen(true)} className="animate-pulse shadow-sm">
-              <AlertTriangle className="mr-2 h-4 w-4" /> {lowStockItems.length} Low Stock
-            </Button>
-          )}
           <Button variant="outline" onClick={openGlobalLogs} className="bg-gray-50 border-gray-200">
             <History className="mr-2 h-4 w-4" /> Global Logs
           </Button>
@@ -329,8 +310,8 @@ export default function Inventory() {
 
       {/* Tabs & Search */}
       <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
-        <div className="flex bg-muted p-1 rounded-lg bg-gray-100 flex-wrap gap-1">
-          {['all', 'perishable', 'non-perishable', 'low-stock'].map((tab) => (
+        <div className="flex bg-muted p-1 rounded-lg bg-gray-100">
+          {['all', 'perishable', 'non-perishable'].map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -1008,47 +989,6 @@ export default function Inventory() {
                   </div>
                 );
               })}
-            </div>
-          )}
-        </div>
-      </Modal>
-
-      {/* ── Low Stock Alerts Modal ── */}
-      <Modal isOpen={isLowStockOpen} onClose={() => setIsLowStockOpen(false)} title="Critical Stock Alerts" size="md">
-        <div className="space-y-4 max-h-[60vh] overflow-y-auto pt-4 pr-1">
-          {lowStockItems.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-8 text-center bg-gray-50 rounded-xl border border-dashed">
-              <Check className="h-10 w-10 text-green-400 mb-3" />
-              <p className="font-semibold text-gray-900">All Clear!</p>
-              <p className="text-sm text-gray-500 mt-1">No items are below their minimum stock threshold.</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {lowStockItems.map(item => (
-                <div key={item._id} className="flex justify-between items-center p-4 bg-red-50 rounded-xl border border-red-100">
-                  <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-white border border-red-200 flex items-center justify-center shrink-0 overflow-hidden">
-                      {item.image ? (
-                        <img src={item.image.startsWith('http') ? item.image : `${SERVER_URL}${item.image}`} alt={item.name} className="w-full h-full object-cover" />
-                      ) : (
-                        <AlertTriangle className="h-5 w-5 text-red-500" />
-                      )}
-                    </div>
-                    <div>
-                      <p className="font-bold text-sm text-red-900 leading-tight">{item.name}</p>
-                      <p className="text-xs text-red-600 opacity-80 mt-0.5">{item.category}</p>
-                    </div>
-                  </div>
-                  <div className="text-right flex flex-col items-end">
-                    <span className="text-sm font-bold text-red-700">
-                      {item.quantity} {item.unit}
-                    </span>
-                    <span className="text-[10px] text-red-500/70 font-semibold uppercase mt-0.5 tracking-wider">
-                      Min: {item.minStock} {item.unit}
-                    </span>
-                  </div>
-                </div>
-              ))}
             </div>
           )}
         </div>

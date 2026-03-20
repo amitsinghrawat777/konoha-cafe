@@ -20,6 +20,7 @@ const orderSchema = new mongoose.Schema({
   subtotal: { type: Number, default: 0 },
   tax: { type: Number, default: 0 },
   discount: { type: Number, default: 0 },
+  appliedDiscount: { type: mongoose.Schema.Types.ObjectId, ref: 'Discount', default: null },
   total: { type: Number, default: 0 },
   status: {
     type: String,
@@ -32,6 +33,7 @@ const orderSchema = new mongoose.Schema({
   razorpayPaymentId: { type: String, default: '' },
   notes: { type: String, default: '' },
   servedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
+  cancellationReason: { type: mongoose.Schema.Types.ObjectId, ref: 'CancellationRemark', default: null },
 }, { timestamps: true });
 
 orderSchema.pre('save', async function (next) {

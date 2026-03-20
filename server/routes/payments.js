@@ -44,7 +44,7 @@ router.post("/verify", protect, async (req, res) => {
       return res.status(400).json({ success: false, message: "Payment verification failed" });
     }
 
-    // Update the order
+    // Update the order - MARK AS PAID BUT NOT COMPLETED
     const order = await Order.findByIdAndUpdate(
       orderId,
       {
@@ -52,26 +52,37 @@ router.post("/verify", protect, async (req, res) => {
         paymentMethod: "razorpay",
         razorpayOrderId: razorpay_order_id,
         razorpayPaymentId: razorpay_payment_id,
-        status: "completed",
       },
       { new: true }
-    );
+    ).populate('clientId', 'name');
 
     if (!order) {
       return res.status(404).json({ success: false, message: "Order not found" });
     }
 
-    // Free the table
-    const Table = require("../models/Table");
-    await Table.findByIdAndUpdate(order.tableId, { status: "free", currentOrderId: null });
+    // Create the Transaction record for our ledger
+    const Transaction = require("../models/Transaction");
+    const txn = await Transaction.create({
+      orderId: order._id,
+      orderNumber: order.orderNumber,
+      clientId: order.clientId?._id || null,
+      clientName: order.clientId?.name || 'Walk-in Guest',
+      amount: order.total,
+      method: 'razorpay',
+      razorpayPaymentId: razorpay_payment_id,
+      status: 'success',
+    });
 
-    // Emit socket events
+    // Emit socket event
     if (req.io) {
       req.io.emit("orderUpdated", order);
-      req.io.emit("tableStatusChanged", { tableId: order.tableId, status: "free" });
     }
 
-    res.json({ success: true, message: "Payment verified", data: order });
+    res.json({ 
+      success: true, 
+      message: "Payment verified and transaction recorded", 
+      data: { order, transaction: txn } 
+    });
   } catch (err) {
     console.error("Payment verify error:", err);
     res.status(500).json({ success: false, message: err.message });
