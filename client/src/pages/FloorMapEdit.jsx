@@ -272,7 +272,7 @@ function EditTable({ table, isSel, onMouseDown }) {
       {isSel && <rect x={-3} y={-3} width={w+6} height={h+6} rx={rx+3}
         fill="none" stroke="#16a34a" strokeWidth={1.5} strokeDasharray="4,2" />}
       <circle cx={12} cy={12} r={9} fill={s.badge} />
-      <text x={12} y={15.5} textAnchor="middle" fill="#fff" fontSize={8} fontWeight="700">{table.number}</text>
+      <text x={12} y={15.5} textAnchor="middle" fill="#fff" fontSize={table.name && table.name.length > 2 ? 6 : 8} fontWeight="700">{table.name || table.number}</text>
       <text x={w/2} y={h/2+3} textAnchor="middle" fill={s.text} fontSize={9} fontWeight="600">{table.capacity}p</text>
     </g>
   );
@@ -284,7 +284,7 @@ function TableProps({ table, zones, onChange, onDelete, onClose }) {
   return (
     <div className="w-56 shrink-0 bg-white border-l border-[#e5e7e0] flex flex-col overflow-y-auto">
       <div className="flex items-center justify-between px-4 py-3 border-b border-[#e5e7e0]">
-        <h3 className="text-sm font-semibold text-gray-900">Table #{table.number}</h3>
+        <h3 className="text-sm font-semibold text-gray-900">Table {table.name ? `${table.name} (#${table.number})` : `#${table.number}`}</h3>
         <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-md text-gray-400"><X size={14} /></button>
       </div>
       <div className="p-4 space-y-3 flex-1">
@@ -294,6 +294,14 @@ function TableProps({ table, zones, onChange, onDelete, onClose }) {
             <Hash size={13} className="text-gray-400" />
             <input type="number" min={1} className="input text-sm flex-1"
               value={table.number} onChange={e => update('number', Number(e.target.value))} />
+          </div>
+        </div>
+        <div>
+          <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1 block">Name (Optional)</label>
+          <div className="flex items-center gap-2">
+            <Type size={13} className="text-gray-400" />
+            <input type="text" className="input text-sm flex-1" placeholder="e.g. IT1"
+              value={table.name || ''} onChange={e => update('name', e.target.value)} />
           </div>
         </div>
         <div>
@@ -830,7 +838,7 @@ export default function FloorMapEdit() {
     setSaving(true);
     try {
       await Promise.all(tables.map(t =>
-        api.put(`/tables/${t._id}`, { number: t.number, capacity: t.capacity, shape: t.shape, section: t.section, position: t.position, status: t.status, floor: t.floor })
+        api.put(`/tables/${t._id}`, { name: t.name, number: t.number, capacity: t.capacity, shape: t.shape, section: t.section, position: t.position, status: t.status, floor: t.floor })
       ));
       const af = floors.find(f => f.key === activeFloorKey);
       if (af) {

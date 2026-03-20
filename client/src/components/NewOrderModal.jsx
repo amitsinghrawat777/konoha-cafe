@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X, Search, Plus, Minus, UserCheck, ShoppingBag, UtensilsCrossed, Check } from 'lucide-react';
+import { X, Search, Plus, Minus, UserCheck, ShoppingBag, UtensilsCrossed, Check, Loader2 } from 'lucide-react';
 import api from '../utils/api';
 import toast from 'react-hot-toast';
 
@@ -20,16 +20,26 @@ export default function NewOrderModal({ onSave, onClose, initialTableId = '', in
   
   // UI state
   const [saving, setSaving] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [search, setSearch] = useState('');
   const [autoFilled, setAutoFilled] = useState(!!existingOrder?.clientId);
   
   // Accordion Step: 1 = Setup, 2 = Menu, 3 = Checkout
   const [activeStep, setActiveStep] = useState(existingOrder ? 2 : (initialTableId ? 2 : 1));
+  const [taxRate, setTaxRate] = useState(0);
 
   useEffect(() => {
-    Promise.all([api.get('/tables'), api.get('/menu?isAvailable=true')]).then(([t, m]) => {
-      setTables(t.data.data.filter(tbl => tbl.status === 'free'));
+    Promise.all([
+      api.get('/tables'), 
+      api.get('/menu?isAvailable=true'),
+      api.get('/restaurant')
+    ]).then(([t, m, r]) => {
+      // Keep all tables for visualization, but sorted by number
+      setTables(t.data.data.sort((a,b) => (a.number ?? a.tableNumber) - (b.number ?? b.tableNumber)));
       setMenuItems(m.data.data);
+      if (r.data.data && r.data.data.taxRate !== undefined) {
+        setTaxRate(r.data.data.taxRate);
+      }
     });
   }, []);
 
@@ -66,9 +76,12 @@ export default function NewOrderModal({ onSave, onClose, initialTableId = '', in
     setForm(prev => ({ ...prev, items: prev.items.map(i => i.menuItemId === id ? { ...i, quantity: qty } : i) }));
   };
 
-  const subtotal = form.items.reduce((s, i) => s + i.price * i.quantity, 0);
-  const tax = Math.round(subtotal * 0.05 * 100) / 100;
-  const total = subtotal + tax;
+  const cartTotal = form.items.reduce((s, i) => s + i.price * i.quantity, 0);
+  const taxPct = taxRate / 100;
+  
+  const total = cartTotal;
+  const tax = Math.round(total * taxPct * 100) / 100;
+  const subtotal = total - tax;
 
   const handleStep1Complete = () => {
     if (orderType === 'dine-in' && !form.tableId) {
@@ -100,6 +113,23 @@ export default function NewOrderModal({ onSave, onClose, initialTableId = '', in
     finally { setSaving(false); }
   };
 
+  const handleCancelOrder = async () => {
+    if (existingOrder && existingOrder.status !== 'cancelled') {
+      if (!window.confirm("Are you absolutely sure you want to cancel this entire order? This completely refunds items and frees the table.")) return;
+      setCancelling(true);
+      try {
+        await onSave({ ...form, orderType, status: 'cancelled' });
+        onClose();
+      } catch (err) {
+        toast.error(err.response?.data?.message || 'Error occurred while cancelling');
+      } finally {
+        setCancelling(false);
+      }
+    } else {
+      onClose();
+    }
+  };
+
   const filtered = menuItems.filter(m => m.name.toLowerCase().includes(search.toLowerCase()));
   const categories = [...new Set(filtered.map(m => m.category))];
 
@@ -110,14 +140,25 @@ export default function NewOrderModal({ onSave, onClose, initialTableId = '', in
         {/* Sticky Header */}
         <div className="flex items-center justify-between px-6 py-5 bg-white border-b border-[#e5e7e0] rounded-t-[24px] shrink-0 z-20 sticky top-0">
           <div>
-            <h2 className="text-xl font-black text-gray-900 tracking-tight">Create Order</h2>
+            <h2 className="text-xl font-black text-gray-900 tracking-tight">{existingOrder ? 'Edit Order' : 'Create Order'}</h2>
             <p className="text-sm font-medium text-gray-500 mt-0.5">
               {orderType === 'takeaway' ? '🛍️ Pack & Go (Takeaway)' : form.tableNumber ? `🍽️ Dine-In · Table ${form.tableNumber}` : '🍽️ Dine-In'}
             </p>
           </div>
-          <button onClick={onClose} className="p-2.5 bg-gray-100 hover:bg-red-50 hover:text-red-500 rounded-full text-gray-400 transition-colors">
-            <X size={20} />
-          </button>
+          <div className="flex items-center gap-2">
+            {existingOrder && existingOrder.status !== 'cancelled' && (
+              <button 
+                onClick={handleCancelOrder}
+                disabled={cancelling || saving}
+                className="px-3.5 py-2 bg-red-50 text-red-600 hover:bg-red-100 font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 shadow-sm active:scale-95 border border-red-200"
+              >
+                {cancelling ? <Loader2 size={14} className="animate-spin" /> : 'Cancel Order'}
+              </button>
+            )}
+            <button onClick={onClose} className="p-2.5 bg-gray-100 hover:bg-red-50 hover:text-red-500 rounded-full text-gray-400 transition-colors shadow-sm active:scale-95">
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Container for Accordions */}
@@ -182,24 +223,55 @@ export default function NewOrderModal({ onSave, onClose, initialTableId = '', in
                     <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Select a Free Table</p>
                     {tables.length === 0 ? (
                       <div className="bg-red-50 text-red-600 border border-red-100 p-4 rounded-xl text-sm font-medium">
-                        No free tables available right now. Please select Pack & Go or free a table.
+                        No free tables available right now. Please select Pack & Go.
                       </div>
                     ) : (
                       <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
-                        {tables.map(t => (
-                          <button 
-                            key={t._id} 
-                            onClick={() => setForm(p => ({ ...p, tableId: t._id, tableNumber: t.number ?? t.tableNumber }))}
-                            className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${
-                              form.tableId === t._id 
-                                ? 'border-green-500 bg-green-50 text-green-700 shadow-sm' 
-                                : 'border-gray-200 bg-white text-gray-600 hover:border-green-300 hover:bg-green-50/50'
-                            }`}
-                          >
-                            <UtensilsCrossed size={18} className={`mb-1.5 ${form.tableId === t._id ? 'text-green-600' : 'text-gray-400'}`} />
-                            <span className="text-sm font-bold">{t.name || `Table ${t.number ?? t.tableNumber}`}</span>
-                          </button>
-                        ))}
+                        {tables.map(t => {
+                          const isFree = t.status === 'free';
+                          const isOccupied = t.status === 'occupied';
+                          const isReserved = t.status === 'reserved';
+                          const isBooked = t.status === 'booked';
+                          
+                          // Cannot select if not free (unless it's the already selected existing table)
+                          const isClickable = isFree || form.tableId === t._id;
+                          
+                          // Dynamic Styling Matrix
+                          let baseStyles = 'border-gray-200 bg-white text-gray-600 hover:border-green-300 hover:bg-green-50';
+                          let iconColor = 'text-green-500';
+                          
+                          if (form.tableId === t._id) {
+                            baseStyles = 'border-green-700 bg-green-700 text-white shadow-md ring-2 ring-green-200 ring-offset-1';
+                            iconColor = 'text-white';
+                          } else if (isOccupied) {
+                            baseStyles = 'border-orange-200 bg-orange-50 text-orange-400 opacity-70 cursor-not-allowed';
+                            iconColor = 'text-orange-400';
+                          } else if (isReserved) {
+                            baseStyles = 'border-purple-200 bg-purple-50 text-purple-400 opacity-70 cursor-not-allowed';
+                            iconColor = 'text-purple-400';
+                          } else if (isBooked) {
+                            baseStyles = 'border-blue-200 bg-blue-50 text-blue-400 opacity-70 cursor-not-allowed';
+                            iconColor = 'text-blue-400';
+                          } else if (isFree) {
+                            baseStyles = 'border-green-200 bg-green-50 text-green-700 hover:border-green-500 hover:bg-green-100 hover:text-green-800 shadow-sm cursor-pointer active:scale-95';
+                            iconColor = 'text-green-600';
+                          }
+
+                          return (
+                            <button 
+                              key={t._id} 
+                              disabled={!isClickable}
+                              onClick={() => setForm(p => ({ ...p, tableId: t._id, tableNumber: t.number ?? t.tableNumber }))}
+                              className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${baseStyles}`}
+                            >
+                              <UtensilsCrossed size={18} className={`mb-1.5 ${iconColor}`} />
+                              <span className="text-sm font-bold tracking-tight">{t.name || `Table ${t.number ?? t.tableNumber}`}</span>
+                              {!isFree && form.tableId !== t._id && (
+                                <span className="text-[9px] font-black uppercase mt-1 opacity-80">{t.status}</span>
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -340,7 +412,7 @@ export default function NewOrderModal({ onSave, onClose, initialTableId = '', in
                       className="w-full bg-gray-900 hover:bg-black text-white px-4 py-3.5 rounded-xl text-sm font-bold shadow-md active:scale-95 transition-all disabled:opacity-50 disabled:active:scale-100 flex items-center justify-between"
                     >
                       <span>Proceed to Info</span>
-                      <span>₹{subtotal.toFixed(2)} &rarr;</span>
+                      <span>₹{total.toFixed(2)} &rarr;</span>
                     </button>
                   </div>
                 </div>
@@ -430,10 +502,12 @@ export default function NewOrderModal({ onSave, onClose, initialTableId = '', in
                       <span>Subtotal</span>
                       <span className="text-gray-900">₹{subtotal.toFixed(2)}</span>
                     </div>
-                    <div className="flex justify-between text-sm font-bold text-gray-600">
-                      <span>GST (5%)</span>
-                      <span className="text-gray-900">₹{tax.toFixed(2)}</span>
-                    </div>
+                    {taxRate > 0 && (
+                      <div className="flex justify-between text-sm font-bold text-gray-600">
+                        <span>GST ({taxRate}%)</span>
+                        <span className="text-gray-900">₹{tax.toFixed(2)}</span>
+                      </div>
+                    )}
                   </div>
                   
                   <div className="pt-4 border-t-2 border-dashed border-gray-200">
@@ -443,15 +517,32 @@ export default function NewOrderModal({ onSave, onClose, initialTableId = '', in
                     </div>
                     <button 
                       onClick={handleSubmit} 
-                      disabled={saving}
+                      disabled={saving || cancelling}
                       className="w-full bg-green-600 hover:bg-green-700 text-white font-black text-base py-4 rounded-xl shadow-lg shadow-green-600/30 active:scale-95 transition-all disabled:opacity-50 disabled:active:scale-100 flex justify-center items-center gap-2"
                     >
                       {saving ? (
                         <div className="w-5 h-5 border-2 border-white/70 border-t-transparent rounded-full animate-spin" />
                       ) : (
-                        <>Place Order Now <Check size={18} /></>
+                        <>{existingOrder ? 'Save Changes' : 'Place Order Now'} <Check size={18} /></>
                       )}
                     </button>
+
+                    {existingOrder && existingOrder.status !== 'cancelled' ? (
+                      <button 
+                        onClick={handleCancelOrder}
+                        disabled={saving || cancelling}
+                        className="w-full mt-3 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-bold text-sm py-3 rounded-xl transition-all shadow-sm active:scale-95 disabled:opacity-50 disabled:active:scale-100 flex justify-center items-center gap-2"
+                      >
+                         {cancelling ? <div className="w-4 h-4 border-2 border-red-600 border-t-transparent rounded-full animate-spin" /> : 'Cancel Entire Order'}
+                      </button>
+                    ) : (
+                      <button 
+                        onClick={handleCancelOrder}
+                        className="w-full mt-3 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 font-bold text-sm py-3 rounded-xl transition-all shadow-sm active:scale-95 flex justify-center items-center"
+                      >
+                         Discard Draft
+                      </button>
+                    )}
                   </div>
                 </div>
 

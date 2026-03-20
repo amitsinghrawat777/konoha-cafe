@@ -5,6 +5,7 @@ const Client = require('../models/Client');
 const Recipe = require('../models/Recipe');
 const InventoryItem = require('../models/InventoryItem');
 const InventoryLog = require('../models/InventoryLog');
+const Restaurant = require('../models/Restaurant');
 
 exports.getOrders = async (req, res) => {
   try {
@@ -31,6 +32,10 @@ exports.createOrder = async (req, res) => {
   try {
     const { orderType = 'dine-in', tableId, tableNumber, items, clientId, customerName, customerPhone, bookingId, notes } = req.body;
     
+    const settings = await Restaurant.findOne();
+    const taxRate = settings ? settings.taxRate : 0;
+    const taxPct = taxRate / 100;
+
     let finalClientId = clientId;
     if (!finalClientId && customerPhone) {
       let client = await Client.findOne({ phone: customerPhone });
@@ -40,13 +45,15 @@ exports.createOrder = async (req, res) => {
       finalClientId = client._id;
     }
 
-    let subtotal = 0;
+    let cartTotal = 0;
     const orderItems = items.map(item => {
-      subtotal += item.price * item.quantity;
+      cartTotal += item.price * item.quantity;
       return item;
     });
-    const tax = parseFloat((subtotal * 0.05).toFixed(2));
-    const total = parseFloat((subtotal + tax).toFixed(2));
+    
+    const total = parseFloat(cartTotal.toFixed(2));
+    const tax = parseFloat((total * taxPct).toFixed(2));
+    const subtotal = parseFloat((total - tax).toFixed(2));
     
     const order = await Order.create({ 
       orderType,
@@ -112,11 +119,19 @@ exports.updateOrder = async (req, res) => {
 
     let isCartChanged = false;
     if (req.body.items && !isNowCancelled && !wasAlreadyCancelled) {
-      let subtotal = 0;
-      req.body.items.forEach(i => subtotal += i.price * i.quantity);
-      req.body.subtotal = subtotal;
-      req.body.tax = parseFloat((subtotal * 0.05).toFixed(2));
-      req.body.total = parseFloat((subtotal + req.body.tax - (req.body.discount || oldOrder.discount || 0)).toFixed(2));
+      const settings = await Restaurant.findOne();
+      const taxRate = settings ? settings.taxRate : 0;
+      const taxPct = taxRate / 100;
+
+      let cartTotal = 0;
+      req.body.items.forEach(i => cartTotal += i.price * i.quantity);
+      
+      const totalBeforeDiscount = parseFloat(cartTotal.toFixed(2));
+      const discount = req.body.discount || oldOrder.discount || 0;
+      
+      req.body.total = parseFloat((totalBeforeDiscount - discount).toFixed(2));
+      req.body.tax = parseFloat((req.body.total * taxPct).toFixed(2));
+      req.body.subtotal = parseFloat((req.body.total - req.body.tax).toFixed(2));
 
       const oldItemsStr = oldOrder.items.map(i => `${i.menuItemId}:${i.quantity}`).sort().join('|');
       const newItemsStr = req.body.items.map(i => `${i.menuItemId}:${i.quantity}`).sort().join('|');
@@ -227,9 +242,18 @@ exports.addItemsToOrder = async (req, res) => {
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
     const { items } = req.body;
     
-    items.forEach(item => { order.items.push(item); order.subtotal += item.price * item.quantity; });
-    order.tax = parseFloat((order.subtotal * 0.05).toFixed(2));
-    order.total = parseFloat((order.subtotal + order.tax - order.discount).toFixed(2));
+    const settings = await Restaurant.findOne();
+    const taxPct = settings && settings.taxRate ? settings.taxRate / 100 : 0;
+
+    items.forEach(item => { order.items.push(item); });
+    
+    let cartTotal = 0;
+    order.items.forEach(i => cartTotal += i.price * i.quantity);
+    
+    const totalBeforeDiscount = parseFloat(cartTotal.toFixed(2));
+    order.total = parseFloat((totalBeforeDiscount - (order.discount || 0)).toFixed(2));
+    order.tax = parseFloat((order.total * taxPct).toFixed(2));
+    order.subtotal = parseFloat((order.total - order.tax).toFixed(2));
     await order.save();
     
     // Auto-deduct inventory via Recipes for the newly added items

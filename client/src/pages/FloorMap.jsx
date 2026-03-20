@@ -86,7 +86,7 @@ function TableSVG({ table, isSelected, onSelect, onHover }) {
 
       {/* Number badge */}
       <circle cx={12} cy={12} r={9} fill={st.badge} />
-      <text x={12} y={15.5} textAnchor="middle" fill="#fff" fontSize={8} fontWeight="700">{table.number}</text>
+      <text x={12} y={15.5} textAnchor="middle" fill="#fff" fontSize={table.name && table.name.length > 2 ? 6 : 8} fontWeight="700">{table.name || table.number}</text>
 
       {/* Capacity */}
       <text x={w / 2} y={h / 2 + 3} textAnchor="middle" fill={st.text} fontSize={9} fontWeight="600">
@@ -109,7 +109,7 @@ function Tooltip({ table, svgRef }) {
       <rect x={-60} y={-40} width={120} height={38} rx={8} fill="#fff" stroke="#e5e7e0"
         filter="url(#shadow)" />
       <text x={0} y={-24} textAnchor="middle" fill="#374151" fontSize={9} fontWeight="700">
-        Table {table.number} · {table.capacity}p
+        Table {table.name ? `${table.name} (#${table.number})` : table.number} · {table.capacity}p
       </text>
       <text x={0} y={-12} textAnchor="middle" fill={st.text} fontSize={8} fontWeight="600">
         {st.label}
@@ -142,10 +142,15 @@ function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
   }, [table._id, isOccupied]);
 
   return (
-    <div className="w-64 shrink-0 bg-white border-l border-[#e5e7e0] flex flex-col overflow-y-auto animate-slide-in">
+    <div className="fixed inset-0 z-[100] flex justify-end">
+      <div 
+        className="absolute inset-0 bg-black/20 backdrop-blur-sm animate-fade-in" 
+        onClick={onClose} 
+      />
+      <div className="relative w-80 max-w-[90vw] bg-white shadow-2xl border-l border-[#e5e7e0] flex flex-col h-full overflow-y-auto animate-slide-in">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-[#e5e7e0]">
-        <h3 className="text-sm font-semibold text-gray-900">Table {table.number}</h3>
+        <h3 className="text-sm font-semibold text-gray-900">Table {table.name ? `${table.name} (#${table.number})` : table.number}</h3>
         <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-md text-gray-400"><X size={14} /></button>
       </div>
 
@@ -182,7 +187,13 @@ function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
           {Object.entries(S).map(([key, cfg]) => (
             <button
               key={key}
-              onClick={() => onStatusChange(table._id, key)}
+              onClick={() => {
+                if (key === 'occupied') {
+                  onAddOrder(null);
+                } else {
+                  onStatusChange(table._id, key);
+                }
+              }}
               disabled={key === table.status || isOccupied}
               className={`px-2.5 py-2 rounded-lg text-xs font-semibold capitalize border transition-all ${
                  (key === table.status || isOccupied) ? 'opacity-30 cursor-not-allowed' : 'hover:opacity-80 active:scale-95'
@@ -243,6 +254,7 @@ function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
           View bookings
           <ArrowRight size={11} className="ml-auto text-gray-300" />
         </Link>
+      </div>
       </div>
     </div>
   );

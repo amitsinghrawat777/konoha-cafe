@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
 import {
   Plus, Search, Pencil, Trash2, Phone, Mail, Crown,
-  Users, UserCheck, ArrowUpDown, Eye,
+  Users, UserCheck, ArrowUpDown, Eye, Clock,
 } from 'lucide-react';
 
 const defaultForm = { name: '', phone: '', email: '', notes: '', isVIP: false };
@@ -23,6 +23,7 @@ export default function Clients() {
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [activeTab, setActiveTab] = useState('all'); // 'all', 'vip', 'recent'
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editClient, setEditClient] = useState(null);
   const [form, setForm] = useState(defaultForm);
@@ -85,7 +86,16 @@ export default function Clients() {
     else { setSortKey(key); setSortAsc(true); }
   };
 
-  const sorted = [...clients].sort((a, b) => {
+  // Filtering
+  let filtered = [...clients];
+  if (activeTab === 'vip') filtered = filtered.filter(c => c.isVIP);
+  if (activeTab === 'recent') {
+    const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    filtered = filtered.filter(c => new Date(c.createdAt) >= thirtyDaysAgo || new Date(c.lastVisit) >= thirtyDaysAgo);
+  }
+
+  // Sorting
+  const sorted = filtered.sort((a, b) => {
     let va = a[sortKey], vb = b[sortKey];
     if (typeof va === 'string') { va = va.toLowerCase(); vb = (vb || '').toLowerCase(); }
     if (va < vb) return sortAsc ? -1 : 1;
@@ -97,159 +107,253 @@ export default function Clients() {
   const totalSpent = clients.reduce((sum, c) => sum + (c.totalSpent || 0), 0);
 
   return (
-    <div className="space-y-4 animate-slide-up">
+    <div className="space-y-4 animate-slide-up pb-10">
 
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-bold text-gray-900">Clients</h1>
-          <p className="text-[11px] text-gray-400 mt-0.5">{clients.length} registered guests</p>
+          <h1 className="text-xl font-bold text-gray-900 tracking-tight">Clients</h1>
+          <p className="text-[12px] font-medium text-gray-500 mt-0.5">{clients.length} total registered guests</p>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="relative">
-            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <Input className="pl-8 w-52 h-8 text-xs" placeholder="Search clients..." value={search} onChange={e => setSearch(e.target.value)} />
+        <div className="flex items-center gap-3">
+          <div className="relative group">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-green-600 transition-colors" />
+            <Input className="pl-8 w-56 h-9 text-xs transition-shadow shadow-sm focus-visible:ring-1 focus-visible:ring-green-500" placeholder="Search by name, phone..." value={search} onChange={e => setSearch(e.target.value)} />
           </div>
-          <Button size="sm" onClick={openCreate} className="gap-1.5 h-8 text-xs">
-            <Plus size={12} /> Add Client
+          <Button size="sm" onClick={openCreate} className="gap-1.5 h-9 text-xs px-4 shadow-sm">
+            <Plus size={14} /> New Client
           </Button>
         </div>
       </div>
 
       {/* KPI Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Total Clients', value: clients.length, icon: Users, bg: 'bg-green-100', color: 'text-green-600' },
-          { label: 'VIP Clients', value: vipCount, icon: Crown, bg: 'bg-yellow-100', color: 'text-yellow-600' },
-          { label: 'Total Revenue', value: `₹${totalSpent.toLocaleString('en-IN')}`, icon: UserCheck, bg: 'bg-blue-100', color: 'text-blue-500' },
-          { label: 'Avg per Client', value: clients.length ? `₹${Math.round(totalSpent / clients.length).toLocaleString('en-IN')}` : '₹0', icon: ArrowUpDown, bg: 'bg-purple-100', color: 'text-purple-500' },
-        ].map(({ label, value, icon: Icon, bg, color }) => (
-          <Card key={label} className="hover:border-[#d1d5db] transition-all">
+          { label: 'Total Clients', value: clients.length, icon: Users, bg: 'bg-green-100', color: 'text-green-600', border: 'border-green-200' },
+          { label: 'VIP Clients', value: vipCount, icon: Crown, bg: 'bg-yellow-100', color: 'text-amber-600', border: 'border-yellow-200' },
+          { label: 'Total Revenue', value: `₹${totalSpent.toLocaleString('en-IN')}`, icon: UserCheck, bg: 'bg-blue-100', color: 'text-blue-600', border: 'border-blue-200' },
+          { label: 'Avg per Client', value: clients.length ? `₹${Math.round(totalSpent / clients.length).toLocaleString('en-IN')}` : '₹0', icon: ArrowUpDown, bg: 'bg-indigo-100', color: 'text-indigo-600', border: 'border-indigo-200' },
+        ].map(({ label, value, icon: Icon, bg, color, border }) => (
+          <Card key={label} className="hover:border-[#d1d5db] transition-all shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
             <CardContent className="p-4">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] text-gray-400">{label}</span>
-                <div className={cn('w-8 h-8 rounded-xl flex items-center justify-center', bg)}>
-                  <Icon size={14} className={color} />
+              <div className="flex items-center gap-3">
+                <div className={cn('w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border', bg, border)}>
+                  <Icon size={18} className={color} strokeWidth={2.5} />
+                </div>
+                <div>
+                  <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">{label}</p>
+                  <p className="text-lg font-extrabold text-gray-900 mt-0.5 leading-none">{value}</p>
                 </div>
               </div>
-              <p className="text-xl font-bold text-gray-900">{value}</p>
             </CardContent>
           </Card>
         ))}
       </div>
 
-      {/* Table */}
-      <Card className="overflow-hidden">
+      {/* Main Content Area */}
+      <div className="bg-white rounded-2xl border border-[#e5e7e0] shadow-[0_1px_4px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col">
+        {/* Tabs Row */}
+        <div className="flex items-center px-4 pt-3 gap-6 border-b border-[#e5e7e0] bg-gray-50/50">
+          <button
+            onClick={() => setActiveTab('all')}
+            className={cn(
+               "pb-2.5 text-sm font-semibold transition-all border-b-2 relative top-px",
+              activeTab === 'all' ? "text-gray-900 border-green-600" : "text-gray-500 border-transparent hover:text-gray-700"
+            )}
+          >
+            All Clients
+            <span className="ml-1.5 text-[10px] bg-gray-100 text-gray-600 py-0.5 px-2 rounded-full font-bold">{clients.length}</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('vip')}
+            className={cn(
+               "pb-2.5 text-sm font-semibold transition-all border-b-2 relative top-px",
+              activeTab === 'vip' ? "text-amber-600 border-amber-500" : "text-gray-500 border-transparent hover:text-gray-700"
+            )}
+          >
+            VIP Guests
+            <span className="ml-1.5 text-[10px] bg-amber-50 text-amber-700 py-0.5 px-2 rounded-full font-bold">{vipCount}</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('recent')}
+            className={cn(
+               "pb-2.5 text-sm font-semibold transition-all border-b-2 relative top-px",
+              activeTab === 'recent' ? "text-blue-600 border-blue-500" : "text-gray-500 border-transparent hover:text-gray-700"
+            )}
+          >
+            Recent Activity
+          </button>
+        </div>
+
+        {/* Table Area */}
         {loading ? (
-          <div className="flex items-center justify-center py-16">
-            <div className="w-7 h-7 border-2 border-green-600 border-t-transparent rounded-full animate-spin" />
+          <div className="flex items-center justify-center py-20">
+            <div className="w-8 h-8 border-[3px] border-green-600 border-t-transparent rounded-full animate-spin" />
           </div>
-        ) : clients.length === 0 ? (
-          <div className="py-16 text-center">
-            <Users size={32} className="text-gray-300 mx-auto mb-3" />
-            <p className="text-gray-700 font-medium text-sm">No clients found</p>
-            <p className="text-gray-400 text-xs mt-1">Add your first client to get started</p>
+        ) : sorted.length === 0 ? (
+          <div className="py-24 text-center flex flex-col items-center">
+            <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-3">
+              <Users size={28} className="text-gray-300" />
+            </div>
+            <p className="text-gray-800 font-bold text-base">No clients found</p>
+            <p className="text-gray-400 text-sm mt-1 max-w-sm">
+              {search ? "We couldn't find any clients matching your search." : "Build your customer database by adding your first client."}
+            </p>
+            {search && (
+              <Button variant="outline" size="sm" onClick={() => setSearch('')} className="mt-4">
+                Clear Search
+              </Button>
+            )}
           </div>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="cursor-pointer select-none" onClick={() => toggleSort('name')}>
-                  <span className="flex items-center gap-1">Client <ArrowUpDown size={10} className="text-gray-300" /></span>
-                </TableHead>
-                <TableHead>Contact</TableHead>
-                <TableHead className="cursor-pointer select-none" onClick={() => toggleSort('totalVisits')}>
-                  <span className="flex items-center gap-1">Visits <ArrowUpDown size={10} className="text-gray-300" /></span>
-                </TableHead>
-                <TableHead className="cursor-pointer select-none" onClick={() => toggleSort('totalSpent')}>
-                  <span className="flex items-center gap-1">Spent <ArrowUpDown size={10} className="text-gray-300" /></span>
-                </TableHead>
-                <TableHead>Last Visit</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sorted.map(c => (
-                <TableRow key={c._id}>
-                  <TableCell>
-                    <Link to={`/clients/${c._id}`} className="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-green-100 to-emerald-200 flex items-center justify-center shrink-0">
-                        <span className="text-green-700 font-bold text-xs">{c.name[0].toUpperCase()}</span>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-sm font-semibold text-gray-900 truncate">{c.name}</span>
-                          {c.isVIP && <Badge variant="warning" className="text-[9px] px-1.5 py-0">VIP</Badge>}
-                        </div>
-                      </div>
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <div className="space-y-0.5">
-                      <p className="text-xs text-gray-600 flex items-center gap-1"><Phone size={10} className="text-gray-400" />{c.phone}</p>
-                      {c.email && <p className="text-xs text-gray-400 flex items-center gap-1"><Mail size={10} />{c.email}</p>}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <span className="text-sm font-bold text-gray-900">{c.totalVisits}</span>
-                  </TableCell>
-                  <TableCell>
-                    <span className="text-sm font-bold text-green-600">₹{(c.totalSpent || 0).toLocaleString('en-IN')}</span>
-                  </TableCell>
-                  <TableCell>
-                    <span className="text-xs text-gray-400">
-                      {c.lastVisit ? new Date(c.lastVisit).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+          <div className="overflow-x-auto min-h-[40vh]">
+            <Table>
+              <TableHeader className="bg-transparent">
+                <TableRow className="border-b border-[#e5e7e0] hover:bg-transparent">
+                  <TableHead className="px-5 py-3 h-auto cursor-pointer select-none" onClick={() => toggleSort('name')}>
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-gray-500 uppercase tracking-wider">
+                      Client Profile {sortKey === 'name' ? <ArrowUpDown size={11} className="text-green-600" /> : <ArrowUpDown size={11} className="text-gray-300" />}
                     </span>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-0.5">
-                      <Link to={`/clients/${c._id}`}>
-                        <Button variant="ghost" size="icon" className="h-7 w-7"><Eye size={13} /></Button>
-                      </Link>
-                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(c)}>
-                        <Pencil size={13} />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-7 w-7 text-red-400 hover:text-red-600" onClick={() => handleDelete(c._id)}>
-                        <Trash2 size={13} />
-                      </Button>
-                    </div>
-                  </TableCell>
+                  </TableHead>
+                  <TableHead className="px-5 py-3 h-auto">
+                    <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Contact Info</span>
+                  </TableHead>
+                  <TableHead className="px-5 py-3 h-auto cursor-pointer select-none" onClick={() => toggleSort('totalVisits')}>
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-gray-500 uppercase tracking-wider">
+                      Visits {sortKey === 'totalVisits' ? <ArrowUpDown size={11} className="text-green-600" /> : <ArrowUpDown size={11} className="text-gray-300" />}
+                    </span>
+                  </TableHead>
+                  <TableHead className="px-5 py-3 h-auto cursor-pointer select-none" onClick={() => toggleSort('totalSpent')}>
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-gray-500 uppercase tracking-wider">
+                      LTV (Spent) {sortKey === 'totalSpent' ? <ArrowUpDown size={11} className="text-green-600" /> : <ArrowUpDown size={11} className="text-gray-300" />}
+                    </span>
+                  </TableHead>
+                  <TableHead className="px-5 py-3 h-auto">
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-gray-500 uppercase tracking-wider">
+                      <Clock size={11} /> Last Visit
+                    </span>
+                  </TableHead>
+                  <TableHead className="px-5 py-3 h-auto text-right">
+                    <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Manage</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {sorted.map(c => (
+                  <TableRow key={c._id} className="hover:bg-gray-50/80 transition-colors border-b border-gray-100 group">
+                    <TableCell className="px-5 py-3">
+                      <Link to={`/clients/${c._id}`} className="flex items-center gap-3">
+                        <div className="relative">
+                          <div className={cn(
+                            "w-10 h-10 rounded-full flex items-center justify-center shrink-0 border shadow-sm",
+                            c.isVIP ? "bg-gradient-to-br from-amber-100 to-yellow-200 border-yellow-300" : "bg-gradient-to-br from-green-50 to-emerald-100 border-green-200"
+                          )}>
+                            <span className={cn(
+                              "font-bold text-sm",
+                              c.isVIP ? "text-amber-800" : "text-green-700"
+                            )}>
+                              {c.name[0]?.toUpperCase()}
+                            </span>
+                          </div>
+                          {c.isVIP && (
+                            <div className="absolute -bottom-1 -right-1 bg-white rounded-full p-0.5 shadow-sm border border-yellow-200">
+                              <Crown size={10} className="text-amber-500" strokeWidth={3} />
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-gray-900 truncate group-hover:text-green-700 transition-colors">{c.name}</span>
+                            {c.isVIP && <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-transparent text-[9px] px-1.5 py-0 font-bold uppercase tracking-wider">VIP</Badge>}
+                          </div>
+                          <p className="text-xs text-gray-500 truncate mt-0.5">#{c._id?.slice(-5).toUpperCase()}</p>
+                        </div>
+                      </Link>
+                    </TableCell>
+                    <TableCell className="px-5 py-3 align-middle">
+                      <div className="space-y-1">
+                        <p className="text-[13px] text-gray-700 font-medium flex items-center gap-1.5">
+                          <Phone size={11} className="text-gray-400" /> {c.phone}
+                        </p>
+                        {c.email && (
+                          <p className="text-[11px] text-gray-500 flex items-center gap-1.5">
+                            <Mail size={11} className="text-gray-400" /> {c.email}
+                          </p>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="px-5 py-3 align-middle">
+                      <Badge variant="secondary" className="bg-gray-100 hover:bg-gray-100 text-gray-700 font-bold px-2.5">
+                        {c.totalVisits || 0}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="px-5 py-3 align-middle">
+                      <span className="text-sm font-bold text-green-600">₹{(c.totalSpent || 0).toLocaleString('en-IN')}</span>
+                    </TableCell>
+                    <TableCell className="px-5 py-3 align-middle">
+                      {c.lastVisit ? (
+                        <div>
+                          <p className="text-[13px] text-gray-800 font-medium">{new Date(c.lastVisit).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
+                          <p className="text-[10px] text-gray-400 mt-0.5">{new Date(c.lastVisit).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</p>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-gray-300 font-medium">Never</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="px-5 py-3 text-right align-middle">
+                      <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <Link to={`/clients/${c._id}`}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-green-600 hover:bg-green-50"><Eye size={14} /></Button>
+                        </Link>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-blue-600 hover:bg-blue-50" onClick={() => openEdit(c)}>
+                          <Pencil size={14} />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-red-500 hover:bg-red-50" onClick={() => handleDelete(c._id)}>
+                          <Trash2 size={14} />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
-      </Card>
+      </div>
 
       {/* Modal */}
-      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editClient ? 'Edit Client' : 'Add Client'} size="sm">
-        <form onSubmit={handleSubmit} className="space-y-4">
+      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={editClient ? 'Edit Client Profile' : 'New Client'} size="sm">
+        <form onSubmit={handleSubmit} className="space-y-4 pt-4">
           <div>
-            <label className="text-xs font-medium text-gray-500 mb-1.5 block">Full Name</label>
-            <Input value={form.name} onChange={e => f(e.target.value, 'name')} required placeholder="e.g. Naruto Uzumaki" />
+            <label className="text-xs font-bold text-gray-700 mb-1.5 block">Full Name <span className="text-red-500">*</span></label>
+            <Input className="h-9 focus-visible:ring-green-500" value={form.name} onChange={e => f(e.target.value, 'name')} required placeholder="e.g. Naruto Uzumaki" />
           </div>
           <div>
-            <label className="text-xs font-medium text-gray-500 mb-1.5 block">Phone</label>
-            <Input value={form.phone} onChange={e => f(e.target.value, 'phone')} required placeholder="9876543210" />
+            <label className="text-xs font-bold text-gray-700 mb-1.5 block">Phone Number <span className="text-red-500">*</span></label>
+            <Input className="h-9 focus-visible:ring-green-500" value={form.phone} onChange={e => f(e.target.value, 'phone')} required placeholder="+91 98765 43210" />
           </div>
           <div>
-            <label className="text-xs font-medium text-gray-500 mb-1.5 block">Email</label>
-            <Input type="email" value={form.email} onChange={e => f(e.target.value, 'email')} placeholder="optional" />
+            <label className="text-xs font-bold text-gray-700 mb-1.5 block">Email Address</label>
+            <Input className="h-9 focus-visible:ring-green-500" type="email" value={form.email} onChange={e => f(e.target.value, 'email')} placeholder="naruto@hiddenleaf.com" />
           </div>
           <div>
-            <label className="text-xs font-medium text-gray-500 mb-1.5 block">Notes</label>
+            <label className="text-xs font-bold text-gray-700 mb-1.5 block">Customer Notes & Preferences</label>
             <textarea className="flex w-full rounded-[10px] border border-[#e5e7e0] bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 shadow-[0_1px_2px_rgba(0,0,0,0.04)] focus:outline-none focus:border-green-500/70 focus:ring-1 focus:ring-green-500/20 transition-colors resize-none"
-              rows={2} value={form.notes} onChange={e => f(e.target.value, 'notes')} placeholder="Any preferences or notes..." />
+              rows={3} value={form.notes} onChange={e => f(e.target.value, 'notes')} placeholder="Allergies, favorite seating, regular orders..." />
           </div>
-          <label className="flex items-center gap-2.5 cursor-pointer p-2.5 rounded-xl border border-[#e5e7e0] hover:bg-gray-50 transition-colors">
-            <input type="checkbox" checked={form.isVIP} onChange={e => f(e.target.checked, 'isVIP')} className="accent-yellow-500 w-4 h-4" />
-            <Crown size={14} className="text-yellow-500" />
-            <span className="text-sm font-medium text-gray-700">Mark as VIP</span>
-          </label>
-          <Separator />
+          <div className="pt-2">
+            <label className="flex items-center gap-3 cursor-pointer p-3 rounded-xl border border-amber-200 bg-amber-50/50 hover:bg-amber-50 transition-colors">
+              <input type="checkbox" checked={form.isVIP} onChange={e => f(e.target.checked, 'isVIP')} className="accent-amber-500 w-4 h-4 scale-110" />
+              <div className="flex items-center gap-1.5 flex-1 cursor-pointer">
+                <Crown size={16} className="text-amber-500" />
+                <span className="text-sm font-bold text-amber-900">Mark as VIP Guest</span>
+              </div>
+            </label>
+          </div>
+          <Separator className="my-2" />
           <div className="flex gap-2">
-            <Button type="button" variant="outline" className="flex-1" onClick={() => setIsModalOpen(false)}>Cancel</Button>
-            <Button type="submit" className="flex-1">{editClient ? 'Update' : 'Add'} Client</Button>
+            <Button type="button" variant="outline" className="flex-1 h-9 font-semibold" onClick={() => setIsModalOpen(false)}>Cancel</Button>
+            <Button type="submit" className="flex-1 h-9 font-semibold bg-green-600 hover:bg-green-700 text-white">{editClient ? 'Save Changes' : 'Create Client'}</Button>
           </div>
         </form>
       </Modal>

@@ -30,3 +30,11 @@ exports.deleteClient = async (req, res) => {
     res.json({ success: true, message: 'Client deleted' });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 };
+
+exports.getClientById = async (req, res) => {
+  try {
+    const client = await Client.findById(req.params.id);
+    if (!client) return res.status(404).json({ success: false, message: 'Client not found' });
+    res.json({ success: true, data: client });
+  } catch (err) { res.status(500).json({ success: false, message: err.message }); }
+};

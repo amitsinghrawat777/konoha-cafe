@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Bell, ChevronRight } from 'lucide-react';
+import { Bell, ChevronRight, PanelLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useAuth } from '../../context/AuthContext';
@@ -27,7 +27,7 @@ function greeting() {
   return 'Good evening';
 }
 
-export default function Header() {
+export default function Header({ toggleSidebar, isSidebarExpanded }) {
   const { user } = useAuth();
   const location  = useLocation();
   const [time, setTime] = useState(new Date());
@@ -45,29 +45,40 @@ export default function Header() {
   return (
     <header className="h-[56px] bg-white border-b border-[#e5e7e0] flex items-center px-5 gap-3 shrink-0">
 
-      {/* Left — greeting or breadcrumb */}
-      <div className="flex-1 min-w-0">
-        {isDash ? (
-          <p className="text-sm font-semibold text-gray-900 truncate">
-            {greeting()},{' '}
-            <span className="text-green-600">{user?.name?.split(' ')[0]}</span>
-            {' '}🍜
-          </p>
-        ) : (
-          <div className="flex items-center gap-1.5 text-xs">
-            <span className="text-gray-400 font-medium">ServeOS</span>
-            {meta.crumb.map((c, i) => (
-              <span key={i} className="flex items-center gap-1.5">
-                <ChevronRight size={10} className="text-gray-300" />
-                <span className={cn(
-                  i === meta.crumb.length - 1 ? 'text-gray-900 font-semibold' : 'text-gray-400'
-                )}>
-                  {c}
+      {/* Sidebar Toggle & Left content */}
+      <div className="flex items-center gap-3 flex-1 min-w-0">
+        <Button 
+          variant="ghost" 
+          size="icon" 
+          onClick={toggleSidebar}
+          className="h-8 w-8 text-gray-500 hover:bg-gray-100 hover:text-gray-900 shrink-0 border border-transparent"
+          title={isSidebarExpanded ? "Collapse Sidebar" : "Expand Sidebar"}
+        >
+          <PanelLeft size={16} />
+        </Button>
+        <div className="flex-1 min-w-0 pr-2">
+          {isDash ? (
+            <p className="text-sm font-semibold text-gray-900 truncate">
+              {greeting()},{' '}
+              <span className="text-green-600">{user?.name?.split(' ')[0]}</span>
+              {' '}🍜
+            </p>
+          ) : (
+            <div className="flex items-center gap-1.5 text-xs truncate">
+              <span className="text-gray-400 font-medium shrink-0">ServeOS</span>
+              {meta.crumb.map((c, i) => (
+                <span key={i} className="flex items-center gap-1.5 shrink-0">
+                  <ChevronRight size={10} className="text-gray-300" />
+                  <span className={cn(
+                    i === meta.crumb.length - 1 ? 'text-gray-900 font-semibold truncate' : 'text-gray-400 shrink-0'
+                  )}>
+                    {c}
+                  </span>
                 </span>
-              </span>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Live clock */}
