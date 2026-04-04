@@ -21,6 +21,9 @@ const ClientDetail  = lazy(() => import('./pages/ClientDetail'));
 const MyRestaurant  = lazy(() => import('./pages/MyRestaurant'));
 const Reservations  = lazy(() => import('./pages/Reservations'));
 const Settings      = lazy(() => import('./pages/Settings'));
+const Bills         = lazy(() => import('./pages/Bills'));
+const Profile       = lazy(() => import('./pages/Profile'));
+const SubscriptionBilling = lazy(() => import('./pages/SubscriptionBilling'));
 
 /* legacy routes still referenced elsewhere */
 const RestaurantMap = lazy(() => import('./pages/RestaurantMap'));
@@ -96,6 +99,9 @@ function AppRoutes() {
         <Route path="clients/:id" element={<Gated path="/clients/:id"><Suspense fallback={<PageLoader />}><ClientDetail /></Suspense></Gated>} />
         <Route path="my-restaurant" element={<Gated path="/my-restaurant"><Suspense fallback={<PageLoader />}><MyRestaurant /></Suspense></Gated>} />
         <Route path="reservations" element={<Gated path="/reservations"><Suspense fallback={<PageLoader />}><Reservations /></Suspense></Gated>} />
+        <Route path="bills" element={<Gated path="/bills"><Suspense fallback={<PageLoader />}><Bills /></Suspense></Gated>} />
+        <Route path="profile" element={<Gated path="/profile"><Suspense fallback={<PageLoader />}><Profile /></Suspense></Gated>} />
+        <Route path="subscription-billing" element={<Gated path="/subscription-billing"><Suspense fallback={<PageLoader />}><SubscriptionBilling /></Suspense></Gated>} />
 
         {/* ── SYSTEM ── */}
         <Route path="settings" element={<Gated path="/settings"><Suspense fallback={<PageLoader />}><Settings /></Suspense></Gated>} />

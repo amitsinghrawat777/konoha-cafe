@@ -5,8 +5,11 @@ const { protect } = require('../middleware/auth');
 
 const upload = require('../middleware/menuUpload');
 
-router.use(protect);
+// Public route — customers can browse menu without auth
 router.get('/', getMenuItems);
+
+// Protected routes — only staff/admin
+router.use(protect);
 router.post('/', upload.single('image'), createMenuItem);
 router.put('/:id', upload.single('image'), updateMenuItem);
 router.patch('/:id/toggle', toggleAvailability);

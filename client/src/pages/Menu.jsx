@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Plus, Search, Edit2, Trash2, X, RefreshCw, Filter, Flame, Leaf, ImagePlus, Check, BookOpen, Loader2 } from 'lucide-react';
 import api from '../utils/api';
 import toast from 'react-hot-toast';
@@ -227,6 +228,7 @@ function RecipeModal({ isOpen, onClose, menuItem }) {
 }
 
 export default function Menu() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -266,6 +268,19 @@ export default function Menu() {
   useEffect(() => { 
     fetchItems(); 
   }, [fetchItems]);
+
+  // Auto-open item when navigating from omnibar search with ?highlight=id
+  useEffect(() => {
+    const highlightId = searchParams.get('highlight');
+    if (highlightId && items.length > 0) {
+      const item = items.find(i => i._id === highlightId);
+      if (item) {
+        openEdit(item);
+        // Clean up the URL param so refreshing doesn't re-trigger
+        setSearchParams({}, { replace: true });
+      }
+    }
+  }, [items, searchParams]);
 
   const handleImageSelect = (e) => {
     const file = e.target.files[0];

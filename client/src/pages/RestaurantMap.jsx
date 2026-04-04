@@ -63,9 +63,14 @@ export default function RestaurantMap() {
       setTables(prev => prev.map(t => t._id === selected._id ? { ...t, status } : t));
       setSelected(prev => ({ ...prev, status }));
       toast.success(`Table ${selected.number} → ${status}`);
-      } catch (err) {
-        toast.error(err.response?.data?.message || 'Update failed');
-      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Update failed');
+    }
+  };
+
+  const handleAddTable = async () => {
+    const idx = tables.length;
+    try {
       const res = await api.post('/tables', {
         ...form,
         capacity: +form.capacity,
@@ -74,7 +79,9 @@ export default function RestaurantMap() {
       setTables(prev => [...prev, res.data.data]);
       setIsAddOpen(false);
       toast.success('Table added!');
-    } catch (err) { toast.error(err.response?.data?.message || 'Failed to add'); }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to add');
+    }
   };
 
   const counts = tables.reduce((acc, t) => { acc[t.status] = (acc[t.status] || 0) + 1; return acc; }, {});

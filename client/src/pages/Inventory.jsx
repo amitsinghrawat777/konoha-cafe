@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'react-hot-toast';
 import { Plus, Search, Trash2, Edit2, Package, AlertTriangle, History, Minus, Check, X, Settings, ImagePlus, Loader2 } from 'lucide-react';
@@ -35,6 +36,7 @@ const convertToBase = (value, selectedUnit, baseUnit) => {
 };
 
 export default function Inventory() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -279,6 +281,17 @@ export default function Inventory() {
       toast.error('Failed to load global history');
     }
   };
+
+  useEffect(() => {
+    const highlightId = searchParams.get('highlight');
+    if (!highlightId || items.length === 0) return;
+
+    const item = items.find((i) => i._id === highlightId);
+    if (!item) return;
+
+    openProfile(item);
+    setSearchParams({}, { replace: true });
+  }, [items, searchParams]);
 
   const filteredItems = items.filter(item => {
     const matchesSearch = item.name.toLowerCase().includes(search.toLowerCase()) ||

@@ -1,7 +1,8 @@
 const mongoose = require('mongoose');
 
 const orderItemSchema = new mongoose.Schema({
-  menuItemId: { type: mongoose.Schema.Types.ObjectId, ref: 'MenuItem', required: true },
+  menuItemId: { type: mongoose.Schema.Types.ObjectId, ref: 'MenuItem', required: false },
+  inventoryItemId: { type: mongoose.Schema.Types.ObjectId, ref: 'InventoryItem', required: false },
   name: { type: String, required: true },
   price: { type: Number, required: true },
   quantity: { type: Number, required: true, min: 1 },

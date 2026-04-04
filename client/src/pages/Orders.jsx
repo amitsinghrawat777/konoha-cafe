@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus, RefreshCw, Search, Clock, MoreHorizontal, X, Check, UtensilsCrossed, CreditCard, IndianRupee, Smartphone, Banknote, Loader2 } from 'lucide-react';
 import api from '../utils/api';
 import toast from 'react-hot-toast';
@@ -6,6 +7,7 @@ import { useSocket } from '../context/SocketContext';
 import { useAuth } from '../context/AuthContext';
 import NewOrderModal from '../components/NewOrderModal';
 import CheckoutModal from '../components/CheckoutModal';
+import BillPreviewModal from '../components/BillPreviewModal';
 
 /* ── Status → column mapping ── */
 const COLUMNS = [
@@ -70,7 +72,8 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
   const [updating, setUpdating] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const canManage = role !== 'chef';
-  const showPayBtn = order.status === 'bill-requested' && order.paymentStatus !== 'paid';
+  const showPayBtn = (['bill-requested'].includes(order.status) || order.paymentStatus === 'partial')
+    && order.paymentStatus !== 'paid';
 
   const handleStatusClick = async (e, status, paymentMethod) => {
     e.stopPropagation();
@@ -133,6 +136,17 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
                       Mark as {STATUS_LABELS[next]}
                     </button>
                   )}
+                  {/* Complete Order shortcut for paid orders */}
+                  {order.paymentStatus === 'paid' && order.status !== 'completed' && canManage && (
+                    <button
+                      onClick={(e) => { handleStatusClick(e, 'completed'); }}
+                      disabled={updating}
+                      className="w-full text-left px-3 py-2.5 text-xs font-semibold hover:bg-green-50 text-green-700 flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed border-b border-gray-100"
+                    >
+                      {updating ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                      Complete & close table
+                    </button>
+                  )}
                   {canManage && (
                     <button onClick={(e) => { e.stopPropagation(); setConfirmCancel(true); }}
                       className="w-full text-left px-3 py-2 text-xs font-semibold hover:bg-red-50 text-red-600 transition-colors mt-0.5 border-t border-gray-100">
@@ -152,6 +166,11 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
         <span className="text-xs font-normal text-gray-400">Table {order.tableNumber}</span>
         {order.paymentStatus === 'paid' && (
           <span className="text-[9px] font-semibold bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full">PAID</span>
+        )}
+        {order.paymentStatus === 'partial' && (
+          <span className="text-[9px] font-semibold bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">
+            +EXT ₹{((order.total ?? 0) - (order.paidAmount ?? 0)).toFixed(0)} DUE
+          </span>
         )}
       </p>
 
@@ -184,7 +203,7 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
             )}
           </div>
         </div>
-        {next && order.status !== 'bill-requested' && order.paymentStatus !== 'paid' && (
+        {next && order.status !== 'bill-requested' && (
           <button
             onClick={(e) => {
               if (next === 'bill-requested') {
@@ -201,6 +220,19 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
           >
             {updating ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />}
             {updating ? 'Updating...' : STATUS_LABELS[next]}
+          </button>
+        )}
+        {/* Complete Order — paid orders can skip to completed directly */}
+        {order.paymentStatus === 'paid' && order.status !== 'completed' && canManage && (
+          <button
+            onClick={(e) => { e.stopPropagation(); handleStatusClick(e, 'completed'); }}
+            disabled={updating}
+            className={`text-[10px] font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all shadow-sm active:scale-95 border ${
+              updating ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed' : 'text-green-700 bg-green-100 hover:bg-green-200 border-green-300 cursor-pointer'
+            }`}
+          >
+            {updating ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />}
+            {updating ? 'Updating...' : 'Complete Order'}
           </button>
         )}
         {showPayBtn && (
@@ -238,6 +270,8 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
 
 
 export default function Orders() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [orders,    setOrders]    = useState([]);
   const [loading,   setLoading]   = useState(true);
   const [search,    setSearch]    = useState('');
@@ -245,9 +279,16 @@ export default function Orders() {
   const [editingOrder, setEditingOrder] = useState(null);
   const [activeTab, setActiveTab] = useState('active');
   const [checkoutOrder, setCheckoutOrder] = useState(null);
+  const [previewOrder, setPreviewOrder] = useState(null);
   const { socket } = useSocket() || {};
   const { user } = useAuth();
   const canManage = user?.role !== 'chef';
+
+  const openNewOrderModal = useCallback(() => {
+    setEditingOrder(null);
+    setActiveTab('active');
+    setShowModal(true);
+  }, []);
 
   const fetchOrders = useCallback(async () => {
     try {
@@ -265,6 +306,13 @@ export default function Orders() {
     socket.on('orderUpdated', fetchOrders);
     return () => { socket.off('orderCreated', fetchOrders); socket.off('orderUpdated', fetchOrders); };
   }, [socket, fetchOrders]);
+
+  useEffect(() => {
+    if (!canManage || !location.state?.openNewOrder) return;
+
+    openNewOrderModal();
+    navigate(location.pathname, { replace: true, state: null });
+  }, [canManage, location.state, location.pathname, navigate, openNewOrderModal]);
 
   const handleStatusUpdate = async (id, status, paymentMethod = null) => {
     try { 
@@ -285,6 +333,10 @@ export default function Orders() {
   };
 
   const handleInitiateCheckout = (order) => {
+    if (order.paymentStatus === 'paid') {
+      toast('This order is already paid ✅', { icon: '💳' });
+      return;
+    }
     setCheckoutOrder(order);
   };
 
@@ -336,7 +388,7 @@ export default function Orders() {
             <RefreshCw size={14} />
           </button>
           {canManage && activeTab === 'active' && (
-            <button onClick={() => { setEditingOrder(null); setShowModal(true); }} className="btn-primary flex items-center gap-1.5">
+            <button onClick={openNewOrderModal} className="btn-primary flex items-center gap-1.5">
               <Plus size={14} /> <span className="hidden sm:inline">New order</span>
             </button>
           )}
@@ -409,7 +461,7 @@ export default function Orders() {
                   </tr>
                 ) : (
                   historyOrders.map(order => (
-                    <tr key={order._id} className="hover:bg-gray-50 transition-colors">
+                    <tr key={order._id} className="hover:bg-gray-50 transition-colors cursor-pointer" onClick={() => setPreviewOrder(order)}>
                       <td className="p-4 text-xs text-gray-600">
                         <div>{new Date(order.createdAt).toLocaleDateString()}</div>
                         <div className="text-gray-400 mt-0.5">{new Date(order.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
@@ -480,6 +532,12 @@ export default function Orders() {
         onClose={() => setCheckoutOrder(null)}
         order={checkoutOrder}
         onPaymentComplete={() => fetchOrders()}
+      />
+
+      <BillPreviewModal
+        isOpen={!!previewOrder}
+        onClose={() => setPreviewOrder(null)}
+        order={previewOrder}
       />
     </div>
   );

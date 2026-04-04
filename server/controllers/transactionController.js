@@ -35,10 +35,10 @@ exports.getTransactionById = async (req, res) => {
 };
 
 // POST – Create a manual transaction (Cash / UPI checkout)
-// This also sets the order to completed + paid
+// This also marks the order as paid (or partial-paid for extensions)
 exports.createTransaction = async (req, res) => {
   try {
-    const { orderId, method, referenceId, notes } = req.body;
+    const { orderId, method, referenceId, notes, amount, paymentType = 'full' } = req.body;
 
     const order = await Order.findById(orderId).populate('clientId', 'name');
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
@@ -46,25 +46,38 @@ exports.createTransaction = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Order already paid' });
     }
 
+    // Use the amount passed from the frontend; fall back to order.total
+    const chargeAmount = amount != null ? parseFloat(amount) : order.total;
+
     // Create the Transaction record
     const txn = await Transaction.create({
       orderId: order._id,
       orderNumber: order.orderNumber,
       clientId: order.clientId?._id || null,
       clientName: order.clientId?.name || 'Walk-in Guest',
-      amount: order.total,
+      amount: chargeAmount,
       method,
       referenceId: referenceId || '',
       notes: notes || '',
       status: 'success',
     });
 
-    // Mark order as paid but DO NOT complete/free table yet
-    order.paymentStatus = 'paid';
+    if (paymentType === 'partial') {
+      // Extension flow: mark unpaid items as paid, track cumulative paidAmount
+      order.items.forEach(item => { if (item.isPaid === false) item.isPaid = true; });
+      order.paidAmount = order.total;  // Full total is now covered
+      order.paymentStatus = 'paid';
+    } else {
+      // Full payment
+      order.items.forEach(item => { item.isPaid = true; });
+      order.paidAmount = order.total;
+      order.paymentStatus = 'paid';
+    }
+
     order.paymentMethod = method;
     await order.save();
 
-    if (req.io) req.io.emit('orderUpdated', order);
+    if (req.io) req.io.emit('orderUpdated', order.toJSON ? order.toJSON() : order);
 
     res.status(201).json({ success: true, data: txn });
   } catch (err) {

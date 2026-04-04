@@ -103,9 +103,13 @@ const Receipt = forwardRef(({ order, invoice }, ref) => {
           <span>Total</span>
           <span style={{ color: brandColor }}>₹ {total.toLocaleString('en-IN')}</span>
         </div>
-        {order?.paymentMethod && (
+        {order?.paymentStatus === 'paid' ? (
           <div className="text-right text-[10px] mt-1 font-bold text-gray-400 uppercase">
-            PAID VIA {order.paymentMethod.toUpperCase()}
+            PAYMENT STATUS: PAID (VIA {order.paymentMethod || 'CASH'})
+          </div>
+        ) : (
+          <div className="text-right text-[10px] mt-1 font-bold text-red-500 uppercase">
+            PAYMENT STATUS: UNPAID
           </div>
         )}
         {(order?.transactionId || invoice?.transactionId) && (

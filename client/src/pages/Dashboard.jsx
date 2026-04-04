@@ -46,7 +46,6 @@ export default function Dashboard() {
   const [tables,      setTables]      = useState([]);
   const [menuItems,   setMenuItems]   = useState([]);
   const [inventory,   setInventory]   = useState([]);
-  const [orders,      setOrders]      = useState([]);
   const [loading,     setLoading]     = useState(true);
   const [floorFilter, setFloorFilter] = useState('all');
   const [topFilter,   setTopFilter]   = useState('top-selling');
@@ -54,18 +53,16 @@ export default function Dashboard() {
 
   const fetchAll = useCallback(async () => {
     try {
-      const [sRes, tRes, mRes, iRes, oRes] = await Promise.all([
+      const [sRes, tRes, mRes, iRes] = await Promise.all([
         api.get('/dashboard/stats'),
         api.get('/tables'),
         api.get('/menu'),
         api.get('/inventory'),
-        api.get('/orders?limit=200'),
       ]);
       setStats(sRes.data.data || sRes.data);
       setTables(tRes.data.data || tRes.data || []);
       setMenuItems(mRes.data.data || mRes.data || []);
       setInventory(iRes.data.data || iRes.data || []);
-      setOrders(oRes.data.data || oRes.data || []);
     } catch (err) { console.error(err); }
     finally { setLoading(false); }
   }, []);
@@ -86,29 +83,16 @@ export default function Dashboard() {
   const turnRatio   = totalTables > 0 ? ((ts.occupied ?? 0) / totalTables).toFixed(2) : '0.00';
   const orderCount  = stats?.todayOrders ?? 0;
 
-  /* Collection Summary — real order paymentMethod aggregated by weekday (Relative to newest data) */
-  const newestOrderDate = orders.length > 0 ? new Date(orders[0].createdAt) : new Date();
-  const startOfWeek = new Date(newestOrderDate.getFullYear(), newestOrderDate.getMonth(), newestOrderDate.getDate() - newestOrderDate.getDay());
-
-  const thisWeekOrders = orders.filter(o => {
-    const d = new Date(o.createdAt);
-    return d >= startOfWeek;
-  });
-
-  const collData = SHORT_DAYS.map((day, i) => {
-    const dayOrders = thisWeekOrders.filter(o => new Date(o.createdAt).getDay() === i);
-    const sum = (methods) => dayOrders
-      .filter(o => methods.includes(String(o.paymentMethod || 'cash').toLowerCase()))
-      .reduce((acc, o) => acc + (o.total ?? 0), 0);
-    return {
-      day,
-      cash: Math.round(sum(['cash'])),
-      card: Math.round(sum(['card'])),
-      upi:  Math.round(sum(['upi'])),
-      online: Math.round(sum(['razorpay'])),
-    };
-  });
-  const hasCollData = collData.some(d => d.cash + d.card + d.upi + (d.online || 0) > 0);
+  /* Collection Summary — from backend weeklyCollection (Transaction records) */
+  // dayIndex: 1=Sun, 2=Mon, 3=Tue, 4=Wed, 5=Thu, 6=Fri, 7=Sat
+  const collData = (stats?.weeklyCollection ?? []).map((d, i) => ({
+    day: SHORT_DAYS[d.dayIndex - 1] ?? SHORT_DAYS[i],
+    cash:   d.cash   ?? 0,
+    card:   d.card   ?? 0,
+    upi:    d.upi    ?? 0,
+    online: d.online ?? 0,
+  }));
+  const hasCollData = collData.some(d => d.cash + d.card + d.upi + d.online > 0);
 
   /* Critical Stock — real inventory minStock threshold */
   const lowStock = inventory
@@ -290,7 +274,11 @@ export default function Dashboard() {
                 <p className="text-xs text-gray-400">No low stock alerts. All products are well stocked.</p>
               </div>
             ) : lowStock.map(item => (
-              <div key={item._id} className="flex items-center justify-between p-2.5 bg-red-50 rounded-xl border border-red-100">
+              <Link
+                key={item._id}
+                to={`/inventory?highlight=${item._id}`}
+                className="flex items-center justify-between p-2.5 bg-red-50 rounded-xl border border-red-100 hover:bg-red-100 hover:border-red-200 transition-colors cursor-pointer"
+              >
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-gray-900 truncate">{item.name}</p>
                   <p className="text-[10px] text-red-500 mt-0.5">
@@ -298,7 +286,7 @@ export default function Dashboard() {
                   </p>
                 </div>
                 <span className="text-[10px] font-bold text-red-600 bg-red-100 px-2 py-0.5 rounded-full shrink-0 ml-2">Low</span>
-              </div>
+              </Link>
             ))}
           </div>
         </div>

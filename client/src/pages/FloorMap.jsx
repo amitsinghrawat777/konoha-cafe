@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   PenLine, RefreshCw, CalendarDays, ChevronDown, Users, Clock,
   X, Phone, ShoppingCart, ArrowRight, Layers, ZoomIn, ZoomOut, Maximize2,
@@ -144,7 +144,7 @@ function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
   return (
     <div className="fixed inset-0 z-[100] flex justify-end">
       <div 
-        className="absolute inset-0 bg-black/20 backdrop-blur-sm animate-fade-in" 
+        className="absolute inset-0 bg-black/20 animate-fade-in" 
         onClick={onClose} 
       />
       <div className="relative w-80 max-w-[90vw] bg-white shadow-2xl border-l border-[#e5e7e0] flex flex-col h-full overflow-y-auto animate-slide-in">
@@ -263,6 +263,7 @@ function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
 
 /* ═══════════════ MAIN COMPONENT ═══════════════ */
 export default function FloorMap() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [tables,    setTables]    = useState([]);
   const [floors,    setFloors]    = useState([]);
   const [activeFloorKey, setActiveFloorKey] = useState(null);
@@ -274,6 +275,7 @@ export default function FloorMap() {
   const [statusFilter,  setStatusFilter]  = useState('all');
   const [showOrderModal, setShowOrderModal] = useState(false);
   const [editingOrder,  setEditingOrder]  = useState(null);
+  const [orderTable,    setOrderTable]    = useState(null);
   const svgRef  = useRef(null);
   const vp = useViewport(svgRef, 700, 500);
   const { socket } = useSocket() || {};
@@ -296,6 +298,27 @@ export default function FloorMap() {
   };
 
   useEffect(() => { fetchData(); }, []);
+
+  // Auto-select table and open order modal when navigating from omnibar with ?table=id
+  useEffect(() => {
+    const tableId = searchParams.get('table');
+    if (tableId && tables.length > 0 && !loading) {
+      const table = tables.find(t => t._id === tableId);
+      if (table) {
+        // Switch to the table's floor if needed
+        if (table.floor && table.floor !== activeFloorKey) {
+          setActiveFloorKey(table.floor);
+        }
+        // Close detail panel, open order modal directly
+        setSelected(null);
+        setOrderTable(table);
+        setEditingOrder(null);
+        setShowOrderModal(true);
+        // Clean up the URL param
+        setSearchParams({}, { replace: true });
+      }
+    }
+  }, [tables, loading, searchParams]);
 
   useEffect(() => {
     if (!socket) return;
@@ -505,15 +528,15 @@ export default function FloorMap() {
           onClose={() => setSelected(null)}
           onStatusChange={handleStatusChange}
           role={user?.role}
-          onOpenOrderModal={(order) => { setEditingOrder(order || null); setShowOrderModal(true); }}
+          onOpenOrderModal={(order) => { setOrderTable(selected); setSelected(null); setEditingOrder(order || null); setShowOrderModal(true); }}
         />
       )}
 
-      {showOrderModal && selected && (
+      {showOrderModal && orderTable && (
         <NewOrderModal 
           existingOrder={editingOrder}
-          initialTableId={selected._id}
-          initialTableNumber={selected.number ?? selected.tableNumber}
+          initialTableId={orderTable._id}
+          initialTableNumber={orderTable.number ?? orderTable.tableNumber}
           onSave={async (f) => {
             if (editingOrder) {
                await api.put(`/orders/${editingOrder._id}`, f);
@@ -523,9 +546,8 @@ export default function FloorMap() {
                toast.success('Order placed');
             }
             fetchData();
-            setSelected(prev => prev ? { ...prev, status: 'occupied' } : null);
           }}
-          onClose={() => { setShowOrderModal(false); setEditingOrder(null); }}
+          onClose={() => { setShowOrderModal(false); setEditingOrder(null); setOrderTable(null); }}
         />
       )}
     </div>

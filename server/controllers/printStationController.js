@@ -13,7 +13,7 @@ exports.getAllPrintStations = async (req, res) => {
 // Create a new print station
 exports.createPrintStation = async (req, res) => {
   try {
-    const { name, type, interface: iface, status, paperWidth } = req.body;
+    const { name, ipAddress, port, isActive } = req.body;
     
     // Check if name already exists
     const existing = await PrintStation.findOne({ name: { $regex: new RegExp(`^${name}$`, 'i') } });
@@ -23,10 +23,9 @@ exports.createPrintStation = async (req, res) => {
 
     const newStation = new PrintStation({
       name,
-      type,
-      interface: iface,
-      status,
-      paperWidth
+      ipAddress,
+      port,
+      isActive
     });
 
     const savedStation = await newStation.save();

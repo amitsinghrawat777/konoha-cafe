@@ -245,7 +245,13 @@ exports.addItemsToOrder = async (req, res) => {
     const settings = await Restaurant.findOne();
     const taxPct = settings && settings.taxRate ? settings.taxRate / 100 : 0;
 
-    items.forEach(item => { order.items.push(item); });
+    // Determine if this is an extension on a paid order
+    const isExtension = order.paymentStatus === 'paid';
+
+    // Push new items — always mark as isPaid: false (unpaid extension)
+    items.forEach(item => {
+      order.items.push({ ...item, isPaid: false });
+    });
     
     let cartTotal = 0;
     order.items.forEach(i => cartTotal += i.price * i.quantity);
@@ -254,6 +260,13 @@ exports.addItemsToOrder = async (req, res) => {
     order.total = parseFloat((totalBeforeDiscount - (order.discount || 0)).toFixed(2));
     order.tax = parseFloat((order.total * taxPct).toFixed(2));
     order.subtotal = parseFloat((order.total - order.tax).toFixed(2));
+
+    // If this order was fully paid, transition to 'partial' so customer pays the delta
+    if (isExtension) {
+      order.paymentStatus = 'partial';
+      // paidAmount stays as-is — it represents what was already charged
+    }
+
     await order.save();
     
     // Auto-deduct inventory via Recipes for the newly added items
@@ -268,8 +281,6 @@ exports.addItemsToOrder = async (req, res) => {
             const newQuantity = Math.max(0, previousQuantity - deductionQty);
             invItem.quantity = newQuantity;
             await invItem.save();
-            
-            // Log the deduction
             await InventoryLog.create({
               inventoryItemId: invItem._id,
               itemName: invItem.name,
@@ -277,13 +288,62 @@ exports.addItemsToOrder = async (req, res) => {
               quantityChange: -deductionQty,
               previousQuantity,
               newQuantity,
-              reason: `Used in ${item.name} (Order ${order.orderNumber} Appended)`
+              reason: `Used in ${item.name} (Order ${order.orderNumber} ${isExtension ? 'Extension' : 'Appended'})`
             });
           }
         }
       }
     }
 
+    req.io.emit('orderUpdated', order);
+    if (isExtension) {
+      req.io.emit('orderExtended', {
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        tableNumber: order.tableNumber,
+        pendingAmount: parseFloat((order.total - (order.paidAmount || 0)).toFixed(2)),
+      });
+    }
+    res.json({ success: true, data: order });
+  } catch (err) { res.status(400).json({ success: false, message: err.message }); }
+};
+
+// Remove a single unpaid extension item from an order
+exports.removeOrderItem = async (req, res) => {
+  try {
+    const { id, itemId } = req.params;
+    const order = await Order.findById(id);
+    if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+
+    const itemIndex = order.items.findIndex(i => i._id.toString() === itemId);
+    if (itemIndex === -1) return res.status(404).json({ success: false, message: 'Item not found in order' });
+
+    const item = order.items[itemIndex];
+    // Guard: never remove an already-paid item (isPaid: true or undefined = legacy paid)
+    if (item.isPaid !== false) {
+      return res.status(400).json({ success: false, message: 'Cannot remove a paid item from the order' });
+    }
+
+    order.items.splice(itemIndex, 1);
+
+    // Recalculate totals
+    const settings = await Restaurant.findOne();
+    const taxPct = settings && settings.taxRate ? settings.taxRate / 100 : 0;
+    let cartTotal = 0;
+    order.items.forEach(i => cartTotal += i.price * i.quantity);
+    const totalBeforeDiscount = parseFloat(cartTotal.toFixed(2));
+    order.total = parseFloat((totalBeforeDiscount - (order.discount || 0)).toFixed(2));
+    order.tax = parseFloat((order.total * taxPct).toFixed(2));
+    order.subtotal = parseFloat((order.total - order.tax).toFixed(2));
+
+    // If no more unpaid items remain, revert to paid
+    const pendingAmount = parseFloat((order.total - (order.paidAmount || 0)).toFixed(2));
+    if (pendingAmount <= 0) {
+      order.paymentStatus = 'paid';
+      order.paidAmount = order.total;
+    }
+
+    await order.save();
     req.io.emit('orderUpdated', order);
     res.json({ success: true, data: order });
   } catch (err) { res.status(400).json({ success: false, message: err.message }); }

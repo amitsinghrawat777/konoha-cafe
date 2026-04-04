@@ -8,10 +8,13 @@ const ROUTE_ACCESS = {
   '/clients':        ['admin', 'counter'],
   '/clients/:id':    ['admin', 'counter'],
   '/my-restaurant':  ['admin', 'counter'],
+  '/profile':        ['admin', 'counter', 'chef'],
+  '/subscription-billing': ['admin', 'counter', 'chef'],
   '/employees':      ['admin'],
   '/inventory':      ['admin', 'counter'],
   '/reservations':   ['admin', 'counter'],
   '/settings':       ['admin'],
+  '/bills':          ['admin', 'counter'],
 };
 
 const NAV_ACCESS = {
@@ -22,10 +25,12 @@ const NAV_ACCESS = {
   'Menu':          ['admin', 'counter', 'chef'],
   'Clients':       ['admin', 'counter'],
   'My Restaurant': ['admin', 'counter'],
+  'Subscription':  ['admin', 'counter', 'chef'],
   'Employees':     ['admin'],
   'Inventory':     ['admin', 'counter'],
   'Reservations':  ['admin', 'counter'],
   'Settings':      ['admin'],
+  'Bills':         ['admin', 'counter'],
 };
 
 const MPIN_REQUIRED_ROLES = ['counter'];

@@ -13,9 +13,16 @@ connectDB();
 const app = express();
 const server = http.createServer(app);
 
+// Allowed origins for CORS (main client + QR ordering app)
+const allowedOrigins = [
+  process.env.CLIENT_URL || 'http://localhost:5173',
+  process.env.QR_APP_URL || 'http://localhost:3001',
+  'http://localhost:3000',
+];
+
 const io = new Server(server, {
   cors: {
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: allowedOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     credentials: true,
   },
@@ -25,8 +32,24 @@ const io = new Server(server, {
 socketHandler(io);
 
 // Middleware
-app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', credentials: true }));
-app.use(express.json());
+app.use(cors({
+  origin: function (origin, callback) {
+    // Allow requests with no origin (like mobile apps or curl)
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('Not allowed by CORS'));
+  },
+  credentials: true
+}));
+app.use(express.json({
+  verify: (req, res, buf) => {
+    if (req.originalUrl === '/api/subscription/webhooks/stripe') {
+      req.rawBody = buf.toString('utf8');
+    }
+  },
+}));
 app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(require('path').join(__dirname, 'uploads')));
 
@@ -50,9 +73,10 @@ app.use('/api/restaurant', require('./routes/restaurant'));
 app.use('/api/inventory', require('./routes/inventory'));
 app.use('/api/categories', require('./routes/category'));
 app.use('/api/recipes', require('./routes/recipe'));
-app.use('/api/print-stations', require('./routes/printStationRoutes'));
-app.use('/api/discounts', require('./routes/discountRoutes'));
-app.use('/api/remarks', require('./routes/remarkRoutes'));
+app.use('/api/payments', require('./routes/payments'));
+app.use('/api/discounts', require('./routes/discounts'));
+app.use('/api/transactions', require('./routes/transactions'));
+app.use('/api/subscription', require('./routes/subscription'));
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', message: 'ServeOS API is running', timestamp: new Date().toISOString() });

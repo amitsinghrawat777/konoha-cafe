@@ -12,6 +12,12 @@ const socketHandler = (io) => {
       console.log(`Kitchen joined: ${socket.id}`);
     });
 
+    // Itadaki — customer joins their table room for live updates
+    socket.on('join-table', (tableNumber) => {
+      socket.join(`table-${tableNumber}`);
+      console.log(`Table ${tableNumber} joined by customer: ${socket.id}`);
+    });
+
     socket.on('update-order-item-status', (data) => {
       io.emit('orderItemStatusChanged', data);
     });
