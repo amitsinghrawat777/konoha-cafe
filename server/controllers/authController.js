@@ -40,38 +40,55 @@ const serializeAuthUser = (user, subscription = {}) => ({
 
 exports.syncUser = async (req, res) => {
   try {
-    const firebaseUser = req.firebaseUser;
-    
-    if (!firebaseUser || !firebaseUser.uid) {
+    const { uid, email, name } = req.firebaseUser || {};
+
+    if (!uid || !email) {
       return res.status(401).json({ success: false, message: 'Invalid or missing Firebase token' });
     }
 
-    let user = await User.findOne({ firebaseUid: firebaseUser.uid });
+    const normalizedEmail = String(email).trim().toLowerCase();
+
+    let uidQuery = User.findOne({ firebaseUid: uid });
+    if (User.schema.path('restaurant')) {
+      uidQuery = uidQuery.populate('restaurant');
+    }
+
+    let user = await uidQuery;
 
     if (!user) {
-      // First check if a user with this email exists (e.g., from seed data or previous registration)
-      user = await User.findOne({ email: firebaseUser.email });
+      let emailQuery = User.findOne({ email: normalizedEmail });
+      if (User.schema.path('restaurant')) {
+        emailQuery = emailQuery.populate('restaurant');
+      }
+
+      user = await emailQuery;
 
       if (user) {
-        // Link the existing user to this Firebase UID
-        user.firebaseUid = firebaseUser.uid;
+        user.firebaseUid = uid;
+        user.uid = uid;
+        user.name = user.name || name || normalizedEmail.split('@')[0];
+        user.authProvider = 'google';
         await user.save();
       } else {
-        // Create an entirely new user
         user = await User.create({
-          firebaseUid: firebaseUser.uid,
-          name: firebaseUser.name || firebaseUser.email?.split('@')[0] || 'Unknown User',
-          email: firebaseUser.email,
-          role: 'employee', // Default role for new users
-          avatar: firebaseUser.picture || '',
+          firebaseUid: uid,
+          uid,
+          email: normalizedEmail,
+          name: name || normalizedEmail.split('@')[0],
+          role: 'staff',
+          authProvider: 'google',
         });
       }
     }
 
+    const token = req.headers.authorization && req.headers.authorization.startsWith('Bearer')
+      ? req.headers.authorization.split(' ')[1]
+      : '';
+
     const subscription = await getSubscriptionSnapshot();
-    res.json({ success: true, user: serializeAuthUser(user, subscription) });
+    res.json({ success: true, token, user: serializeAuthUser(user, subscription) });
   } catch (error) {
-    console.error('syncUser error:', error);
+    console.error('Sync error:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 };

@@ -78,10 +78,13 @@ function Gated({ path, children }) {
 
 /* ─── Routes ─────────────────────────────────────────── */
 function AppRoutes() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   return (
     <Routes>
-      <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+      <Route
+        path="/login"
+        element={loading ? <AppLoader /> : user ? <Navigate to="/" replace /> : <Login />}
+      />
 
       <Route
         path="/"

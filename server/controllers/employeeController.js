@@ -37,7 +37,8 @@ exports.createEmployee = async (req, res) => {
           email: systemEmail,
           role: systemRole,
           phone: empData.phone || '',
-          firebaseUid: userRecord.uid
+          firebaseUid: userRecord.uid,
+          authProvider: 'google'
         };
         // NOTE: We intentionally do not save the systemPassword into MongoDB as Firebase handles it.
         
@@ -82,6 +83,7 @@ exports.updateEmployee = async (req, res) => {
           user.role = systemRole;
           user.phone = empData.phone || user.phone;
           user.isActive = true;
+          user.authProvider = 'google';
           // IMPORTANT: If systemPassword is provided, it should update Firebase password, not Mongo
           if (systemPassword) {
             await admin.auth().updateUser(user.firebaseUid, { password: systemPassword }).catch(e => console.error("Firebase update err", e));
@@ -110,7 +112,8 @@ exports.updateEmployee = async (req, res) => {
             email: systemEmail,
             role: systemRole,
             phone: empData.phone || employee.phone || '',
-            firebaseUid: userRecord.uid
+            firebaseUid: userRecord.uid,
+            authProvider: 'google'
           };
           if (!systemPassword) {
             // Password is dealt with by Firebase, but must be passed via dashboard request

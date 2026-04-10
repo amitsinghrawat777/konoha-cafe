@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../utils/api';
-import { Badge } from '../components/ui/badge';
+import { Badge } from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
 import toast from 'react-hot-toast';
 import { Plus, RefreshCw, Users } from 'lucide-react';

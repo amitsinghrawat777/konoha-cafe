@@ -1,41 +1,32 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Eye, EyeOff, LogIn } from 'lucide-react';
 import { auth } from '../utils/firebase';
 import { signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
-import config from '../config/env';
+
+// NOTE: syncWithBackend is intentionally removed from here.
+// AuthContext.onAuthStateChanged handles all backend syncing.
+// Once the Firebase credential is set, onAuthStateChanged fires,
+// syncs with MongoDB, sets user state, and AppRoutes reactively
+// redirects to '/' — no manual navigate() needed.
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
-  const navigate = useNavigate();
 
   const handleEmailSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
-      const fbCred = await signInWithEmailAndPassword(auth, email, password);
-      // Wait for auth context to sync with the backend
-      const token = await fbCred.user.getIdToken(true);
-      // We manually perform the sync test here to handle the UI explicitly
-      // Note: AuthContext also does this, but keeping it here guarantees we catch network/MongoDB failure in the UI!
-      const res = await fetch(`${config.apiUrl}/auth/sync`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      
-      if (!res.ok) throw new Error('Database sync failed. Contact Admin.');
-      
-      toast.success('Welcome back!');
-      navigate('/'); // explicit redirect to dashboard root
+      // Just trigger Firebase sign-in. AuthContext takes it from here.
+      await signInWithEmailAndPassword(auth, email, password);
+      // Do NOT call navigate() here — the reactive guard in AppRoutes
+      // will redirect once AuthContext finishes syncing and sets user.
     } catch (err) {
-      auth.signOut(); // Clean up if sync or Firebase fails
       toast.error(err.message || 'Invalid credentials or Network Error');
-    } finally {
-      setLoading(false);
+      setLoading(false); // Only reset on error; on success AuthContext unmounts Login
     }
   };
 
@@ -43,23 +34,13 @@ export default function Login() {
     setLoading(true);
     try {
       const provider = new GoogleAuthProvider();
-      const fbCred = await signInWithPopup(auth, provider);
-      
-      const token = await fbCred.user.getIdToken(true);
-      const res = await fetch(`${config.apiUrl}/auth/sync`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      
-      if (!res.ok) throw new Error('Database sync failed. Contact Admin.');
-
-      toast.success('Welcome back!');
-      navigate('/'); // explicit redirect to dashboard root
+      // Just trigger Firebase sign-in. AuthContext takes it from here.
+      await signInWithPopup(auth, provider);
+      // Do NOT call navigate() here — the reactive guard in AppRoutes
+      // will redirect once AuthContext finishes syncing and sets user.
     } catch (err) {
-      auth.signOut(); // Clean up Firebase state so user can retry
       toast.error(err.message || 'Google login failed');
-    } finally {
-      setLoading(false);
+      setLoading(false); // Only reset on error; on success AuthContext unmounts Login
     }
   };
 

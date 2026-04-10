@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Phone, Mail, Crown, MoreHorizontal, Plus, CalendarDays, ChevronDown, CheckCircle2, MapPin, ReceiptText, Clock, Users } from 'lucide-react';
 import api from '../utils/api';
 import toast from 'react-hot-toast';
-import { Badge } from '../components/ui/badge';
+import { Badge } from '../components/ui/Badge';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 
