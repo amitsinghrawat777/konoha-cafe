@@ -1,4 +1,6 @@
 [phases.setup]
+# nodejs_20_19 ensures node >=20.19.0, required by mongodb@7.1.0
+# (generic nodejs_20 alias resolved to 20.18.1 which caused engine warnings)
 nixPkgs = ["nodejs_20"]
 
 [phases.install]
