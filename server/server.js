@@ -39,12 +39,20 @@ app.use((req, res, next) => {
 
 app.use(cors({
   origin: function (origin, callback) {
-    // Allow requests with no origin (like mobile apps or curl)
+    // Allow requests with no origin (mobile apps, curl, Postman, healthchecks)
     if (!origin) return callback(null, true);
+
+    // Always allow exact-match known origins
     if (allowedOrigins.includes(origin)) {
       return callback(null, true);
     }
-    return callback(new Error('Not allowed by CORS'));
+
+    // Allow any Vercel preview/branch deployment (*.vercel.app)
+    if (/^https:\/\/[\w-]+(\.vercel\.app)$/.test(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error(`CORS: origin '${origin}' not allowed`));
   },
   credentials: true
 }));
