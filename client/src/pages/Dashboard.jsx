@@ -14,12 +14,12 @@ import { cn } from '@/lib/utils';
 import api from '../utils/api';
 import { useSocket } from '../context/SocketContext';
 
-/* ── Table status colours ── */
+/* ── Table status colours (Clinical Connoisseur) ── */
 const TABLE_STATUS_COLORS = {
-  free:     { bg: 'bg-[#16a34a]/10 border-[#16a34a]/30 text-[#16a34a]', dot: 'bg-[#16a34a]',  label: 'Free'     },
-  occupied: { bg: 'bg-orange-100 border-orange-300/50 text-orange-700', dot: 'bg-orange-500', label: 'Active'   },
-  booked:   { bg: 'bg-blue-100 border-blue-300/50 text-blue-700',       dot: 'bg-blue-500',   label: 'Booked'   },
-  reserved: { bg: 'bg-purple-100 border-purple-300/50 text-purple-700', dot: 'bg-purple-500', label: 'Reserved' },
+  free:     { bg: 'bg-[#ffffff] shadow-sm text-[#005c15]', dot: 'bg-[#1c6d25]',  label: 'Free'     },
+  occupied: { bg: 'bg-[#fff7ed] shadow-sm text-[#9a3412]', dot: 'bg-[#ea580c]', label: 'Active'   },
+  booked:   { bg: 'bg-[#eff6ff] shadow-sm text-[#1d4ed8]', dot: 'bg-[#3b82f6]', label: 'Booked'   },
+  reserved: { bg: 'bg-[#faf5ff] shadow-sm text-[#6b21a8]', dot: 'bg-[#a855f7]', label: 'Reserved' },
 };
 
 const PAY_COLORS = { cash: '#16a34a', card: '#3b82f6', upi: '#f59e0b', online: '#8b5cf6' };
@@ -120,15 +120,15 @@ export default function Dashboard() {
     <div className="space-y-4 animate-slide-up">
 
       {/* Page header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between mb-2">
         <div>
-          <p className="text-[11px] font-medium text-gray-400 uppercase tracking-wider mb-0.5">
+          <p className="text-[10px] font-bold text-[#59615f] uppercase tracking-widest mb-1.5 opacity-80">
             {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
           </p>
-          <h1 className="text-lg font-bold text-gray-900">Dashboard</h1>
+          <h1 className="text-2xl font-manrope font-extrabold text-[#2d3432] tracking-tight">Dashboard</h1>
         </div>
-        <Button variant="outline" size="sm" onClick={fetchAll} className="gap-1.5 text-xs h-8">
-          <RefreshCw size={11} /> Refresh
+        <Button variant="outline" size="sm" onClick={fetchAll} className="gap-2 rounded-full px-4 text-xs font-bold border-[#dde4e1] text-[#4d626c] hover:text-[#2d3432]">
+          <RefreshCw size={14} /> Refresh
         </Button>
       </div>
 
@@ -136,95 +136,79 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
 
         {/* Left KPI grid — 3 cols */}
-        <div className="xl:col-span-3 grid grid-cols-2 gap-2">
+        <div className="xl:col-span-3 grid grid-cols-2 gap-3">
 
-          <div className="bg-white border border-[#e5e7e0] rounded-xl p-3 hover:shadow-sm transition-shadow">
-            <div className="flex items-center gap-1.5 mb-2">
-              <IndianRupee size={11} className="text-green-600 shrink-0" />
-              <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Revenue</span>
+          <div className="bg-[#ffffff] rounded-2xl p-4 shadow-[0_4px_16px_rgba(45,52,50,0.04)] hover:shadow-[0_8px_24px_rgba(45,52,50,0.06)] transition-all">
+            <div className="flex items-center gap-2 mb-3 mt-1">
+              <IndianRupee size={15} className="text-[#1c6d25] shrink-0" />
+              <span className="text-[10px] font-bold text-[#59615f] uppercase tracking-widest">Revenue</span>
             </div>
-            <p className="text-lg font-bold text-gray-900 leading-none">Rs. {revenue.toLocaleString('en-IN')}</p>
-          </div>
-
-          <div className="bg-white border border-[#e5e7e0] rounded-xl p-3 hover:shadow-sm transition-shadow">
-            <div className="flex items-center gap-1.5 mb-2">
-              <Users size={11} className="text-blue-500 shrink-0" />
-              <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Guests</span>
-            </div>
-            <p className="text-base font-bold text-gray-900 leading-none">
-              {ts.occupied ?? 0} Tables · {(ts.occupied ?? 0) * 4} Pax
+            <p className="text-2xl font-manrope font-extrabold text-[#2d3432] leading-none mb-1">
+              ₹{revenue.toLocaleString('en-IN')}
             </p>
           </div>
 
-          <div className="bg-white border border-[#e5e7e0] rounded-xl p-3 hover:shadow-sm transition-shadow">
-            <div className="flex items-center gap-1.5 mb-2">
-              <TrendingUp size={11} className="text-purple-500 shrink-0" />
-              <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Avg/Cover</span>
+          <div className="bg-[#ffffff] rounded-2xl p-4 shadow-[0_4px_16px_rgba(45,52,50,0.04)] hover:shadow-[0_8px_24px_rgba(45,52,50,0.06)] transition-all">
+            <div className="flex items-center gap-2 mb-3 mt-1">
+              <Users size={15} className="text-[#3b82f6] shrink-0" />
+              <span className="text-[10px] font-bold text-[#59615f] uppercase tracking-widest">Guests</span>
             </div>
-            <p className="text-lg font-bold text-gray-900 leading-none">Rs. {avgCover.toLocaleString('en-IN')}</p>
-          </div>
-
-          <div className="bg-white border border-[#e5e7e0] rounded-xl p-3 hover:shadow-sm transition-shadow">
-            <div className="flex items-center gap-1.5 mb-2">
-              <LayoutGrid size={11} className="text-orange-500 shrink-0" />
-              <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Occupied</span>
-            </div>
-            <p className="text-lg font-bold text-gray-900 leading-none">{ts.occupied ?? 0}/{totalTables}</p>
-          </div>
-
-          <div className="bg-white border border-[#e5e7e0] rounded-xl p-3 hover:shadow-sm transition-shadow">
-            <div className="flex items-center gap-1.5 mb-2">
-              <RefreshCw size={11} className="text-cyan-500 shrink-0" />
-              <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Turn Ratio</span>
-            </div>
-            <p className="text-lg font-bold text-gray-900 leading-none">{turnRatio}</p>
-          </div>
-
-          <div className="bg-white border border-[#e5e7e0] rounded-xl p-3 hover:shadow-sm transition-shadow">
-            <div className="flex items-center gap-1.5 mb-2">
-              <Clock3 size={11} className="text-purple-500 shrink-0" />
-              <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Reserved</span>
-            </div>
-            <p className="text-lg font-bold text-gray-900 leading-none">{ts.reserved ?? 0}</p>
-          </div>
-
-          <div className="bg-white border border-[#e5e7e0] rounded-xl p-3 hover:shadow-sm transition-shadow col-span-2">
-            <div className="flex items-center gap-1.5 mb-2">
-              <ReceiptText size={11} className="text-green-600 shrink-0" />
-              <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">NIC Settlement</span>
-            </div>
-            <p className="text-base font-bold text-gray-900 leading-none">
-              {orderCount} Bills · Rs. {revenue.toLocaleString('en-IN')}
+            <p className="text-xl font-manrope font-extrabold text-[#2d3432] leading-none mb-1">
+              {(ts.occupied ?? 0) * 4} <span className="text-xs font-inter font-semibold text-[#acb3b1] ml-1 uppercase">Pax</span>
             </p>
           </div>
 
-          <div className="bg-white border border-[#e5e7e0] rounded-xl p-3 hover:shadow-sm transition-shadow col-span-2">
-            <div className="flex items-center gap-1.5 mb-2">
-              <CheckCircle2 size={11} className="text-green-600 shrink-0" />
-              <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Available</span>
+          <div className="bg-[#ffffff] rounded-2xl p-4 shadow-[0_4px_16px_rgba(45,52,50,0.04)] hover:shadow-[0_8px_24px_rgba(45,52,50,0.06)] transition-all">
+            <div className="flex items-center gap-2 mb-3 mt-1">
+              <TrendingUp size={15} className="text-[#8b5cf6] shrink-0" />
+              <span className="text-[10px] font-bold text-[#59615f] uppercase tracking-widest">Avg/Cover</span>
             </div>
-            <p className="text-lg font-bold text-gray-900 leading-none">{ts.free ?? 0}</p>
+            <p className="text-xl font-manrope font-extrabold text-[#2d3432] leading-none mb-1">₹{avgCover.toLocaleString('en-IN')}</p>
+          </div>
+
+          <div className="bg-[#ffffff] rounded-2xl p-4 shadow-[0_4px_16px_rgba(45,52,50,0.04)] hover:shadow-[0_8px_24px_rgba(45,52,50,0.06)] transition-all">
+            <div className="flex items-center gap-2 mb-3 mt-1">
+              <LayoutGrid size={15} className="text-[#ea580c] shrink-0" />
+              <span className="text-[10px] font-bold text-[#59615f] uppercase tracking-widest">Occupied</span>
+            </div>
+            <p className="text-xl font-manrope font-extrabold text-[#2d3432] leading-none mb-1">{ts.occupied ?? 0}<span className="text-[#acb3b1]">/{totalTables}</span></p>
+          </div>
+
+          <div className="bg-[#ffffff] rounded-2xl p-4 shadow-[0_4px_16px_rgba(45,52,50,0.04)] hover:shadow-[0_8px_24px_rgba(45,52,50,0.06)] transition-all">
+            <div className="flex items-center gap-2 mb-3 mt-1">
+              <RefreshCw size={15} className="text-[#0ea5e9] shrink-0" />
+              <span className="text-[10px] font-bold text-[#59615f] uppercase tracking-widest">Turn Ratio</span>
+            </div>
+            <p className="text-xl font-manrope font-extrabold text-[#2d3432] leading-none mb-1">{turnRatio}</p>
+          </div>
+
+          <div className="bg-[#ffffff] rounded-2xl p-4 shadow-[0_4px_16px_rgba(45,52,50,0.04)] hover:shadow-[0_8px_24px_rgba(45,52,50,0.06)] transition-all">
+            <div className="flex items-center gap-2 mb-3 mt-1">
+              <CheckCircle2 size={15} className="text-[#1c6d25] shrink-0" />
+              <span className="text-[10px] font-bold text-[#59615f] uppercase tracking-widest">Available</span>
+            </div>
+            <p className="text-xl font-manrope font-extrabold text-[#2d3432] leading-none mb-1">{ts.free ?? 0}</p>
           </div>
 
         </div>
 
         {/* Collection Summary — 5 cols */}
-        <div className="xl:col-span-5 bg-white border border-[#e5e7e0] rounded-xl p-4 flex flex-col">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center shrink-0">
-                <CreditCard size={14} className="text-blue-600" />
+        <div className="xl:col-span-5 bg-[#ffffff] rounded-2xl p-6 shadow-[0_4px_16px_rgba(45,52,50,0.04)] flex flex-col">
+          <div className="flex items-center justify-between mb-8 mt-1">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-[#cfe6f2] rounded-full flex items-center justify-center shrink-0">
+                <CreditCard size={18} className="text-[#415660]" />
               </div>
               <div>
-                <p className="text-sm font-bold text-gray-900">Collection Summary</p>
-                <p className="text-[10px] text-gray-400">Payment breakdown</p>
+                <p className="text-base font-manrope font-extrabold text-[#2d3432]">Collection Summary</p>
+                <p className="text-xs font-semibold text-[#59615f] mt-0.5">Payment breakdown</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
               {Object.entries(PAY_COLORS).map(([method, color]) => (
-                <div key={method} className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-sm shrink-0" style={{ background: color }} />
-                  <span className="text-[10px] text-gray-400 capitalize">{method}</span>
+                <div key={method} className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm" style={{ background: color }} />
+                  <span className="text-xs font-bold text-[#59615f] capitalize">{method}</span>
                 </div>
               ))}
             </div>
@@ -253,18 +237,18 @@ export default function Dashboard() {
         </div>
 
         {/* Critical Stock — 4 cols */}
-        <div className="xl:col-span-4 bg-white border border-[#e5e7e0] rounded-xl p-4 flex flex-col">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-red-100 rounded-lg flex items-center justify-center shrink-0">
-                <AlertTriangle size={14} className="text-red-600" />
+        <div className="xl:col-span-4 bg-[#ffffff] rounded-2xl p-6 shadow-[0_4px_16px_rgba(45,52,50,0.04)] flex flex-col">
+          <div className="flex items-center justify-between mb-6 mt-1">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-[#fd795a]/20 rounded-full flex items-center justify-center shrink-0">
+                <AlertTriangle size={18} className="text-[#a73b21]" />
               </div>
               <div>
-                <p className="text-sm font-bold text-gray-900">Critical Stock Alerts</p>
-                <p className="text-[10px] text-gray-400">Below minimum level</p>
+                <p className="text-base font-manrope font-extrabold text-[#2d3432]">Critical Stock</p>
+                <p className="text-xs font-semibold text-[#59615f] mt-0.5">Below minimum level</p>
               </div>
             </div>
-            <Link to="/inventory" className="text-[10px] text-green-600 hover:text-green-700 font-semibold">See All</Link>
+            <Link to="/inventory" className="text-xs font-bold text-[#1c6d25] hover:text-[#096119] transition-colors">See All</Link>
           </div>
 
           <div className="flex-1 space-y-2 overflow-y-auto">
@@ -297,14 +281,16 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
 
         {/* Top Selling — 4 cols */}
-        <div className="xl:col-span-4 bg-white border border-[#e5e7e0] rounded-xl p-4 flex flex-col">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <ShoppingBag size={14} className="text-gray-400" />
-              <h2 className="text-sm font-bold text-gray-900">Top Selling Items</h2>
+        <div className="xl:col-span-4 bg-[#ffffff] rounded-2xl p-6 shadow-[0_4px_16px_rgba(45,52,50,0.04)] flex flex-col">
+          <div className="flex items-center justify-between mb-5 mt-1">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-[#eaefec] rounded-full flex items-center justify-center shrink-0">
+                <ShoppingBag size={18} className="text-[#415660]" />
+              </div>
+              <h2 className="text-base font-manrope font-extrabold text-[#2d3432]">Top Selling</h2>
             </div>
             <Select value={topFilter} onValueChange={setTopFilter}>
-              <SelectTrigger className="h-7 w-[110px] text-[11px]">
+              <SelectTrigger className="h-8 w-[120px] text-xs font-semibold bg-[#eaefec] border-transparent rounded-full px-3 text-[#2d3432] focus:ring-2 focus:ring-[#1c6d25]/20 focus:border-transparent outline-none">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -318,65 +304,70 @@ export default function Dashboard() {
           <div className="flex-1 space-y-2 min-h-[200px]">
             {topItems.length === 0 ? (
               <div className="h-full flex items-center justify-center py-12">
-                <p className="text-xs text-gray-400">No sales data for today.</p>
+                <p className="text-xs font-semibold text-[#acb3b1]">No sales data for today.</p>
               </div>
             ) : topItems.map((item, i) => (
-              <div key={item._id} className="flex items-center gap-2.5 p-2 rounded-lg hover:bg-gray-50 transition-colors">
-                <span className="text-[10px] font-bold text-gray-300 w-4 shrink-0">#{i + 1}</span>
+              <div key={item._id} className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-[#f1f4f2] transition-colors">
+                <span className="text-[10px] font-bold text-[#acb3b1] w-4 shrink-0">#{i + 1}</span>
                 {item.image ? (
-                  <img src={item.image} alt={item.name} className="w-9 h-9 rounded-lg object-cover shrink-0" />
+                  <img src={item.image} alt={item.name} className="w-10 h-10 rounded-xl object-cover shrink-0 shadow-sm" />
                 ) : (
-                  <div className="w-9 h-9 rounded-lg bg-gray-100 flex items-center justify-center shrink-0">
-                    <ShoppingBag size={13} className="text-gray-400" />
+                  <div className="w-10 h-10 rounded-xl bg-[#eaefec] flex items-center justify-center shrink-0">
+                    <ShoppingBag size={14} className="text-[#acb3b1]" />
                   </div>
                 )}
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold text-gray-900 truncate">{item.name}</p>
-                  <p className="text-[10px] text-gray-400">{item.category?.name ?? 'Uncategorised'}</p>
+                  <p className="text-xs font-bold text-[#2d3432] truncate">{item.name}</p>
+                  <p className="text-[10px] font-medium text-[#59615f]">{item.category?.name ?? 'Uncategorised'}</p>
                 </div>
-                <p className="text-xs font-bold text-gray-900 shrink-0">₹{(item.price ?? 0).toLocaleString('en-IN')}</p>
+                <p className="text-sm font-bold text-[#2d3432] shrink-0">₹{(item.price ?? 0).toLocaleString('en-IN')}</p>
               </div>
             ))}
           </div>
         </div>
 
         {/* Floor Plan — 8 cols */}
-        <div className="xl:col-span-8 bg-white border border-[#e5e7e0] rounded-xl p-4">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <LayoutGrid size={14} className="text-gray-400" />
-              <h2 className="text-sm font-bold text-gray-900">Floor Plan</h2>
+        <div className="xl:col-span-8 bg-[#ffffff] rounded-2xl p-6 shadow-[0_4px_16px_rgba(45,52,50,0.04)] flex flex-col">
+          <div className="flex items-center justify-between mb-5 mt-1">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-[#eaefec] rounded-full flex items-center justify-center shrink-0">
+                <LayoutGrid size={18} className="text-[#415660]" />
+              </div>
+              <div>
+                <h2 className="text-base font-manrope font-extrabold text-[#2d3432]">Floor Plan</h2>
+                <p className="text-xs font-semibold text-[#59615f] mt-0.5">Real-time table view</p>
+              </div>
             </div>
-            <Link to="/floor-map" className="flex items-center gap-1 text-[11px] text-green-600 hover:text-green-700 font-semibold">
-              View Map <ArrowRight size={10} />
+            <Link to="/floor-map" className="flex items-center gap-1.5 text-xs text-[#1c6d25] font-bold hover:text-[#096119] transition-colors">
+              View Map <ArrowRight size={12} />
             </Link>
           </div>
 
           {/* Section tabs */}
-          <div className="flex items-center gap-1.5 flex-wrap mb-3">
+          <div className="flex items-center gap-1.5 flex-wrap mb-4 bg-[#f1f4f2] p-1 rounded-full w-fit max-w-full overflow-x-auto shadow-[inset_0_2px_4px_rgba(45,52,50,0.02)]">
             {sections.map(s => (
               <button
                 key={s}
                 onClick={() => setFloorFilter(s)}
                 className={cn(
-                  'px-2.5 py-1 rounded-lg text-[11px] font-semibold capitalize transition-all border',
+                  'px-4 py-1.5 rounded-full text-[11px] font-bold capitalize transition-all shrink-0',
                   floorFilter === s
-                    ? 'bg-gray-900 text-white border-gray-900'
-                    : 'bg-white text-gray-500 border-[#e5e7e0] hover:border-gray-300'
+                    ? 'bg-gradient-to-b from-[#1c6d25] to-[#096119] text-white shadow-[0_4px_8px_rgba(28,109,37,0.2)]'
+                    : 'bg-transparent text-[#4d626c] hover:text-[#2d3432] hover:bg-white/60'
                 )}
               >
-                {s === 'all' ? 'All' : s}
+                {s === 'all' ? 'All Sections' : s}
               </button>
             ))}
           </div>
 
           {/* Table grid */}
           {filteredTables.length === 0 ? (
-            <div className="flex items-center justify-center h-32 text-gray-400 text-xs">
+            <div className="flex items-center justify-center h-32 text-[#acb3b1] text-xs font-semibold">
               No tables found. Add tables in Edit Layout.
             </div>
           ) : (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2.5 p-2 -mx-2 items-start justify-start flex-1 overflow-y-auto">
               {filteredTables.map(t => {
                 const cfg = TABLE_STATUS_COLORS[t.status] ?? TABLE_STATUS_COLORS.free;
                 return (
@@ -384,13 +375,13 @@ export default function Dashboard() {
                     key={t._id}
                     to="/floor-map"
                     className={cn(
-                      'flex flex-col items-center justify-center w-16 h-16 rounded-xl border-2 transition-all hover:scale-105 active:scale-95',
+                      'flex flex-col items-center justify-center w-16 h-16 rounded-2xl transition-all hover:scale-[1.02] active:scale-[0.98]',
                       cfg.bg
                     )}
                   >
-                    <span className="text-[11px] font-black leading-tight">{t.name || `T${t.number}`}</span>
+                    <span className="text-xs font-manrope font-extrabold leading-tight">{t.name || `T${t.number}`}</span>
                     {t.status === 'occupied' && (
-                      <span className="text-[9px] font-semibold opacity-70 mt-0.5">Active</span>
+                      <span className="text-[9px] font-inter font-bold opacity-80 mt-0.5 tracking-tight uppercase">Active</span>
                     )}
                   </Link>
                 );
@@ -399,11 +390,11 @@ export default function Dashboard() {
           )}
 
           {/* Legend */}
-          <div className="flex items-center gap-4 flex-wrap mt-3 pt-3 border-t border-[#e5e7e0]">
+          <div className="flex items-center gap-4 flex-wrap mt-4 pt-4 border-t border-[#dde4e1]">
             {Object.entries(TABLE_STATUS_COLORS).map(([key, cfg]) => (
               <div key={key} className="flex items-center gap-1.5">
-                <span className={cn('w-2 h-2 rounded-full shrink-0', cfg.dot)} />
-                <span className="text-[10px] text-gray-500 capitalize">{cfg.label}</span>
+                <span className={cn('w-2 h-2 rounded-full shrink-0 shadow-sm', cfg.dot)} />
+                <span className="text-[10px] font-bold text-[#59615f] capitalize">{cfg.label}</span>
               </div>
             ))}
           </div>

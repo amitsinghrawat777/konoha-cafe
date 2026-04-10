@@ -13,7 +13,7 @@ import {
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
 import {
-  Plus, Search, Pencil, Trash2, Phone, Mail, Crown,
+  Plus, Search, Pencil, Trash2, Phone, Mail, Crown, AlertCircle,
   Users, UserCheck, ArrowUpDown, Eye, Clock,
 } from 'lucide-react';
 
@@ -29,6 +29,7 @@ export default function Clients() {
   const [form, setForm] = useState(defaultForm);
   const [sortKey, setSortKey] = useState('name');
   const [sortAsc, setSortAsc] = useState(true);
+  const [errors, setErrors] = useState({});
 
   useEffect(() => { fetchClients(); }, []);
 
@@ -46,16 +47,39 @@ export default function Clients() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const openCreate = () => { setEditClient(null); setForm(defaultForm); setIsModalOpen(true); };
+  const openCreate = () => { setEditClient(null); setForm(defaultForm); setErrors({}); setIsModalOpen(true); };
 
   const openEdit = (c) => {
     setEditClient(c);
     setForm({ name: c.name, phone: c.phone, email: c.email || '', notes: c.notes || '', isVIP: c.isVIP });
+    setErrors({});
     setIsModalOpen(true);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    // ── Front-end Safety Gate ───────────────────────────────
+    const gate = {};
+    const phone = form.phone.replace(/\D/g, '');
+    if (phone.length !== 10) {
+      gate.phone = 'Must be exactly 10 digits';
+    } else if (clients.some(c => c.phone === phone && (!editClient || c._id !== editClient._id))) {
+      gate.phone = 'Phone number already registered';
+    }
+    if (form.email) {
+      const dup = clients.some(c =>
+        c.email?.toLowerCase() === form.email.toLowerCase() && (!editClient || c._id !== editClient._id)
+      );
+      if (dup) gate.email = 'Email already registered';
+    }
+    if (Object.keys(gate).length > 0) {
+      setErrors(gate);
+      toast.error('Please fix the highlighted errors');
+      return;
+    }
+    // ─────────────────────────────────────────────────
+
     try {
       if (editClient) {
         const res = await api.put(`/clients/${editClient._id}`, form);
@@ -79,7 +103,31 @@ export default function Clients() {
     } catch { toast.error('Failed to delete'); }
   };
 
+  // ── Field handlers with real-time validation ────────────────
   const f = (v, key) => setForm(prev => ({ ...prev, [key]: v }));
+
+  const handlePhone = (val) => {
+    const digits = val.replace(/\D/g, '').slice(0, 10);
+    f(digits, 'phone');
+    const isDup = digits.length === 10 &&
+      clients.some(c => c.phone === digits && (!editClient || c._id !== editClient._id));
+    setErrors(prev => ({
+      ...prev,
+      phone: !digits ? null
+        : digits.length < 10 ? 'Must be exactly 10 digits'
+        : isDup ? 'Phone number already registered'
+        : null,
+    }));
+  };
+
+  const handleEmail = (val) => {
+    f(val, 'email');
+    const isDup = val && clients.some(c =>
+      c.email?.toLowerCase() === val.toLowerCase() && (!editClient || c._id !== editClient._id)
+    );
+    setErrors(prev => ({ ...prev, email: isDup ? 'Email already registered' : null }));
+  };
+  // ─────────────────────────────────────────────────
 
   const toggleSort = (key) => {
     if (sortKey === key) setSortAsc(!sortAsc);
@@ -330,11 +378,34 @@ export default function Clients() {
           </div>
           <div>
             <label className="text-xs font-bold text-gray-700 mb-1.5 block">Phone Number <span className="text-red-500">*</span></label>
-            <Input className="h-9 focus-visible:ring-green-500" value={form.phone} onChange={e => f(e.target.value, 'phone')} required placeholder="+91 98765 43210" />
+            <Input
+              className={`h-9 focus-visible:ring-green-500 ${errors.phone ? 'border-red-400 focus-visible:ring-red-300' : ''}`}
+              value={form.phone}
+              onChange={e => handlePhone(e.target.value)}
+              required
+              inputMode="numeric"
+              placeholder="9876543210"
+            />
+            {errors.phone && (
+              <p className="text-[11px] text-red-500 mt-1 flex items-center gap-1">
+                <AlertCircle size={10} />{errors.phone}
+              </p>
+            )}
           </div>
           <div>
             <label className="text-xs font-bold text-gray-700 mb-1.5 block">Email Address</label>
-            <Input className="h-9 focus-visible:ring-green-500" type="email" value={form.email} onChange={e => f(e.target.value, 'email')} placeholder="naruto@hiddenleaf.com" />
+            <Input
+              className={`h-9 focus-visible:ring-green-500 ${errors.email ? 'border-red-400 focus-visible:ring-red-300' : ''}`}
+              type="email"
+              value={form.email}
+              onChange={e => handleEmail(e.target.value)}
+              placeholder="naruto@hiddenleaf.com"
+            />
+            {errors.email && (
+              <p className="text-[11px] text-red-500 mt-1 flex items-center gap-1">
+                <AlertCircle size={10} />{errors.email}
+              </p>
+            )}
           </div>
           <div>
             <label className="text-xs font-bold text-gray-700 mb-1.5 block">Customer Notes & Preferences</label>

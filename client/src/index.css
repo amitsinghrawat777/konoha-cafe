@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -5,34 +7,44 @@
 /* ── shadcn CSS variables (light theme — green accent) ── */
 @layer base {
   :root {
-    --background:       0 0% 96%;
-    --foreground:       0 0% 10%;
-    --card:             0 0% 100%;
-    --card-foreground:  0 0% 10%;
-    --popover:          0 0% 100%;
-    --popover-foreground: 0 0% 10%;
-    --primary:          142 76% 36%;
-    --primary-foreground: 0 0% 98%;
-    --secondary:        0 0% 96%;
-    --secondary-foreground: 0 0% 10%;
-    --muted:            0 0% 96%;
-    --muted-foreground: 0 0% 43%;
-    --accent:           142 76% 36%;
-    --accent-foreground: 0 0% 98%;
-    --destructive:      0 84% 60%;
-    --destructive-foreground: 0 0% 98%;
-    --border:           90 11% 89%;
-    --input:            90 11% 89%;
-    --ring:             142 76% 36%;
-    --radius:           0.625rem;
+    /* Clinical Connoisseur Theme */
+    --background:       132 18% 97%; /* #f8faf8 */
+    --foreground:       156 7% 19%;  /* #2d3432 */
+    
+    --card:             0 0% 100%;   /* #ffffff */
+    --card-foreground:  156 7% 19%;  /* #2d3432 */
+    
+    --popover:          0 0% 100%;   /* #ffffff */
+    --popover-foreground: 156 7% 19%;  /* #2d3432 */
+    
+    --primary:          127 59% 27%; /* #1c6d25 */
+    --primary-foreground: 0 0% 100%; /* #ffffff */
+    
+    --secondary:        199 17% 36%; /* #4d626c */
+    --secondary-foreground: 0 0% 100%; /* #ffffff */
+    
+    --muted:            152 14% 95%; /* #f1f4f2 surface-container-low */
+    --muted-foreground: 156 4% 36%;  /* #59615f on-surface-variant */
+    
+    --accent:           116 75% 77%; /* #9df197 primary-container */
+    --accent-foreground: 132 100% 18%; /* #005c15 on-primary-container */
+    
+    --destructive:      12 67% 39%;  /* #a73b21 */
+    --destructive-foreground: 0 0% 100%; /* #ffffff */
+    
+    --border:           154 9% 88%;  /* #dde4e1 surface-container-highest */
+    --input:            152 14% 95%; /* #f1f4f2 surface-container-low */
+    --ring:             127 59% 27%; /* #1c6d25 */
+    
+    --radius:           1rem;        /* Softer rounding */
   }
 
   *, *::before, *::after { box-sizing: border-box; }
   html { font-size: 14px; }
 
   body {
-    background-color: #f5f5f0;
-    color: #1a1a1a;
+    background-color: #f8faf8; /* surface */
+    color: #2d3432; /* on-surface */
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     margin: 0; padding: 0;
     -webkit-font-smoothing: antialiased;
@@ -47,47 +59,47 @@
   input:-webkit-autofill,
   input:-webkit-autofill:hover,
   input:-webkit-autofill:focus {
-    -webkit-box-shadow: 0 0 0 1000px #f9f9f6 inset !important;
-    -webkit-text-fill-color: #1a1a1a !important;
-    caret-color: #1a1a1a;
+    -webkit-box-shadow: 0 0 0 1000px #f8faf8 inset !important;
+    -webkit-text-fill-color: #2d3432 !important;
+    caret-color: #2d3432;
   }
 }
+
+.font-manrope { font-family: 'Manrope', sans-serif; }
 
 /* ── Legacy component classes (kept for existing pages) ── */
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-[10px]
-           text-sm font-medium transition-all duration-150 select-none whitespace-nowrap
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full
+           text-sm font-medium transition-all duration-200 select-none whitespace-nowrap
            disabled:opacity-40 disabled:cursor-not-allowed;
   }
   .btn-primary {
-    @apply btn bg-green-600 text-white hover:bg-green-700
-           shadow-[0_1px_4px_rgba(22,163,74,0.25)];
+    @apply btn bg-gradient-to-br from-[#1c6d25] to-[#096119] text-white hover:opacity-90;
   }
   .btn-secondary {
-    @apply btn bg-white border border-[#e5e7e0] text-gray-500 hover:text-gray-900 hover:border-[#d1d5db]
-           shadow-[0_1px_2px_rgba(0,0,0,0.05)];
+    @apply btn bg-[#dde4e1] text-[#2d3432] hover:bg-[#d4dcd9];
   }
   .btn-ghost {
-    @apply btn text-gray-500 hover:text-gray-900 hover:bg-gray-100 px-2.5 py-1.5;
+    @apply btn text-[#4d626c] hover:text-[#2d3432] hover:bg-gray-100/50 px-2.5 py-1.5 rounded-lg;
   }
   .btn-danger {
-    @apply btn bg-red-50 border border-red-200 text-red-600 hover:bg-red-100;
+    @apply btn bg-[#fd795a] text-[#6e1400] hover:bg-[#fd795a]/90;
   }
   .btn-icon { @apply btn-ghost w-8 h-8 p-0; }
 
   .card {
-    @apply bg-white border border-[#e5e7e0] rounded-xl shadow-[0_1px_3px_rgba(0,0,0,0.06)];
+    @apply bg-white rounded-2xl shadow-[0_20px_40px_rgba(45,52,50,0.04)] border border-[#ffffff]/50;
   }
   .card-hover {
-    @apply card transition-all duration-200 hover:border-[#d1d5db] hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)];
+    @apply card transition-all duration-300 hover:shadow-[0_20px_40px_rgba(45,52,50,0.08)] hover:-translate-y-0.5;
   }
 
   .input {
-    @apply w-full bg-white border border-[#e5e7e0] rounded-[10px]
-           px-3 py-2 text-sm text-gray-900 placeholder-gray-400
-           focus:outline-none focus:border-green-500/70 focus:ring-1 focus:ring-green-500/20
-           transition-colors shadow-[0_1px_2px_rgba(0,0,0,0.04)];
+    @apply w-full bg-[#f1f4f2] rounded-xl border border-transparent
+           px-4 py-2.5 text-sm text-[#2d3432] placeholder-[#59615f]
+           focus:outline-none focus:bg-[#ffffff] focus:border-[#1c6d25]/20 focus:ring-4 focus:ring-[#1c6d25]/5
+           transition-all duration-200;
   }
   .input-sm   { @apply input text-xs py-1.5; }
   .label      { @apply block text-[0.65rem] font-semibold text-gray-400 uppercase tracking-wider mb-1.5; }
@@ -114,10 +126,10 @@
   .table-cell   { @apply text-sm text-gray-600 py-3 px-4; }
   .table-row    { @apply border-b border-[#e5e7e0]/60 hover:bg-gray-50/60 transition-colors; }
 
-  .page-header   { @apply flex items-start justify-between gap-4 mb-6; }
-  .page-title    { @apply text-lg font-bold text-gray-900; }
-  .page-subtitle { @apply text-sm text-gray-400 mt-0.5; }
-  .section-label { @apply text-[0.65rem] font-bold text-gray-400 uppercase tracking-[0.12em] px-3 mb-1.5; }
+  .page-header   { @apply flex items-start justify-between gap-4 mb-8; }
+  .page-title    { @apply font-manrope text-2xl font-bold text-[#2d3432] tracking-tight; }
+  .page-subtitle { @apply text-sm text-[#59615f] mt-1; }
+  .section-label { @apply text-xs font-bold text-[#59615f] uppercase tracking-[0.05em] px-3 mb-2; }
 }
 
 /* ── Animations ── */
@@ -130,10 +142,10 @@
 @keyframes slideIn { from { opacity:0; transform:translateY(-10px) scale(.98) } to { opacity:1; transform:translateY(0) scale(1) } }
 
 .glass {
-  background: rgba(255,255,255,0.85);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(229,231,224,0.8);
+  background: rgba(248, 250, 248, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.4);
 }
 
 .recharts-tooltip-wrapper { outline: none !important; }

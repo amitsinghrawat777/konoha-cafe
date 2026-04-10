@@ -254,7 +254,7 @@ export default function Header({ toggleSidebar, isSidebarExpanded }) {
     .toUpperCase();
 
   return (
-    <header className="h-[56px] bg-white border-b border-[#e5e7e0] flex items-center px-5 gap-3 shrink-0">
+    <header className="h-[56px] bg-[#f8faf8] flex items-center px-5 gap-4 shrink-0 transition-all">
 
       {/* Sidebar Toggle & Left content */}
       <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -272,7 +272,7 @@ export default function Header({ toggleSidebar, isSidebarExpanded }) {
           {isDash ? (
             <p className="text-sm font-semibold text-gray-900 truncate">
               {greeting()},{' '}
-              <span className="text-green-600">{user?.name?.split(' ')[0]}</span>
+              <span className="text-[#1c6d25]">{user?.name?.split(' ')[0]}</span>
               {' '}🍜
             </p>
           ) : (
@@ -313,15 +313,15 @@ export default function Header({ toggleSidebar, isSidebarExpanded }) {
       {/* Omnibar Search */}
       <div ref={wrapperRef} className="relative hidden md:block">
         <div className={cn(
-          "flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all duration-200",
-          "bg-gray-50 hover:bg-white",
+          "flex items-center gap-2 px-4 py-1.5 rounded-full border transition-all duration-300",
+          "bg-[#f1f4f2] text-[#2d3432]",
           isOpen
-            ? "border-green-400 ring-2 ring-green-100 bg-white shadow-sm"
-            : "border-[#e5e7e0] hover:border-gray-300"
+            ? "border-[#1c6d25]/20 ring-4 ring-[#1c6d25]/5 bg-white shadow-[0_4px_12px_rgba(28,109,37,0.05)]"
+            : "border-transparent hover:border-[#dde4e1]"
         )}>
           <Search size={14} className={cn(
             "shrink-0 transition-colors",
-            isOpen ? "text-green-500" : "text-gray-400"
+            isOpen ? "text-[#1c6d25]" : "text-[#59615f]"
           )} />
           <input
             ref={inputRef}
@@ -397,12 +397,11 @@ export default function Header({ toggleSidebar, isSidebarExpanded }) {
       </div>
 
       {/* Live clock */}
-      <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5
-                      bg-gray-50 border border-[#e5e7e0] rounded-lg">
-        <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
-        <span className="text-xs font-mono text-gray-500">{dateStr}</span>
-        <span className="text-gray-300 text-xs">·</span>
-        <span className="text-xs font-mono text-gray-500">{timeStr}</span>
+      <div className="hidden md:flex items-center gap-1.5 px-4 py-1.5
+                      bg-[#f1f4f2] rounded-full">
+        <span className="text-xs font-inter text-[#59615f] font-medium">{dateStr}</span>
+        <span className="text-[#acb3b1] text-xs font-bold">·</span>
+        <span className="text-xs font-inter text-[#4d626c] font-bold">{timeStr}</span>
       </div>
 
       {/* Notifications */}
@@ -421,10 +420,10 @@ export default function Header({ toggleSidebar, isSidebarExpanded }) {
       {/* Notifications */}
       <Button variant="ghost" size="icon"
         aria-label="Open notifications"
-        className="relative h-8 w-8 text-gray-400 hover:text-gray-700 hover:bg-gray-100">
-        <Bell size={15} />
-        <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-green-500 rounded-full
-                         shadow-[0_0_5px_rgba(22,163,74,0.6)]" />
+        className="relative h-10 w-10 rounded-full text-[#4d626c] hover:text-[#2d3432] hover:bg-[#f1f4f2]">
+        <Bell size={16} />
+        <span className="absolute top-2.5 right-2.5 w-1.5 h-1.5 bg-[#1c6d25] rounded-full
+                         shadow-[0_0_5px_rgba(28,109,37,0.6)] animate-pulse" />
       </Button>
 
       <div ref={profileMenuRef} className="relative shrink-0">

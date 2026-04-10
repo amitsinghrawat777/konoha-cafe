@@ -1,20 +1,21 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../utils/api';
-import Modal from '../components/ui/Modal';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
 import {
-  Plus, Pencil, Trash2, Search, Phone, Mail,
-  UserCheck, UserX, Users, RefreshCw, ChefHat, ArrowUpDown, Shield, KeyRound,
+  Plus, Pencil, Search, Phone, Mail,
+  UserCheck, UserX, Users, RefreshCw, ChefHat, Shield,
 } from 'lucide-react';
+
+import AddEmployeeModal from '../components/employees/AddEmployeeModal';
+import EditEmployeeModal from '../components/employees/EditEmployeeModal';
 
 const ROLES = ['manager', 'waiter', 'chef', 'bartender', 'host', 'cashier', 'delivery'];
 
@@ -30,19 +31,15 @@ const ROLE_BADGE = {
 
 const AVATARS = ['\u{1F9D1}\u200D\u{1F373}', '\u{1F468}\u200D\u{1F373}', '\u{1F469}\u200D\u{1F373}', '\u{1F9D1}\u200D\u{1F4BC}', '\u{1F46E}', '\u{1F9B8}', '\u{1F9D9}', '\u{1F469}\u200D\u{1F4BC}'];
 
-const SYSTEM_ROLES = ['chef', 'counter', 'admin'];
-
-const defaultForm = { name: '', phone: '', email: '', role: 'waiter', salary: '', notes: '', systemAccess: false, systemEmail: '', systemPassword: '', systemRole: 'chef', systemMpin: '' };
-
 export default function Employees() {
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
-  const [showModal, setShowModal] = useState(false);
+  
+  // Modal states
+  const [isAddOpen, setIsAddOpen] = useState(false);
   const [editMember, setEditMember] = useState(null);
-  const [form, setForm] = useState(defaultForm);
-  const [saving, setSaving] = useState(false);
 
   const fetchEmployees = useCallback(async () => {
     try {
@@ -53,61 +50,6 @@ export default function Employees() {
   }, []);
 
   useEffect(() => { fetchEmployees(); }, [fetchEmployees]);
-
-  const openCreate = () => { setEditMember(null); setForm(defaultForm); setShowModal(true); };
-
-  const openEdit = (m) => {
-    setEditMember(m);
-    const hasLinkedUser = !!m.userId;
-    setForm({
-      name: m.name, phone: m.phone, email: m.email || '', role: m.role, salary: m.salary || '', notes: m.notes || '',
-      systemAccess: hasLinkedUser,
-      systemEmail: m.userId?.email || '',
-      systemPassword: '',
-      systemRole: m.userId?.role || 'chef',
-      systemMpin: '',
-    });
-    setShowModal(true);
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const payload = { ...form, salary: Number(form.salary) };
-      // Include system access fields
-      if (form.systemAccess) {
-        payload.systemAccess = true;
-        payload.systemEmail = form.systemEmail;
-        payload.systemPassword = form.systemPassword;
-        payload.systemRole = form.systemRole;
-        if (form.systemMpin) payload.systemMpin = form.systemMpin;
-      } else {
-        payload.systemAccess = false;
-      }
-      if (editMember) {
-        await api.put(`/employees/${editMember._id}`, payload);
-        toast.success('Employee updated');
-      } else {
-        await api.post('/employees', payload);
-        toast.success('Employee added');
-      }
-      fetchEmployees();
-      setShowModal(false);
-    } catch (err) { toast.error(err.response?.data?.message || 'Failed to save'); }
-    finally { setSaving(false); }
-  };
-
-  const handleDelete = async (id) => {
-    if (!confirm('Remove this employee?')) return;
-    try {
-      await api.delete(`/employees/${id}`);
-      setEmployees(prev => prev.filter(e => e._id !== id));
-      toast.success('Employee removed');
-    } catch { toast.error('Failed to delete'); }
-  };
-
-  const f = (v, key) => setForm(prev => ({ ...prev, [key]: v }));
 
   const filtered = employees.filter(m => {
     const matchSearch = m.name.toLowerCase().includes(search.toLowerCase()) || m.phone.includes(search);
@@ -121,7 +63,6 @@ export default function Employees() {
 
   return (
     <div className="space-y-4 animate-slide-up">
-
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -132,7 +73,7 @@ export default function Employees() {
           <Button variant="outline" size="sm" onClick={fetchEmployees} className="gap-1.5 h-8 text-xs">
             <RefreshCw size={11} /> Refresh
           </Button>
-          <Button size="sm" onClick={openCreate} className="gap-1.5 h-8 text-xs">
+          <Button size="sm" onClick={() => setIsAddOpen(true)} className="gap-1.5 h-8 text-xs">
             <Plus size={12} /> Add Employee
           </Button>
         </div>
@@ -267,11 +208,8 @@ export default function Employees() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-0.5">
-                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(m)}>
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setEditMember(m)}>
                           <Pencil size={13} />
-                        </Button>
-                        <Button variant="ghost" size="icon" className="h-7 w-7 text-red-400 hover:text-red-600" onClick={() => handleDelete(m._id)}>
-                          <Trash2 size={13} />
                         </Button>
                       </div>
                     </TableCell>
@@ -283,103 +221,20 @@ export default function Employees() {
         )}
       </Card>
 
-      {/* Modal */}
-      <Modal isOpen={showModal} onClose={() => setShowModal(false)} title={editMember ? 'Edit Employee' : 'Add Employee'} size="md">
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="text-xs font-medium text-gray-500 mb-1.5 block">Full Name</label>
-            <Input value={form.name} onChange={e => f(e.target.value, 'name')} required placeholder="e.g. Kakashi Hatake" />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-medium text-gray-500 mb-1.5 block">Phone</label>
-              <Input value={form.phone} onChange={e => f(e.target.value, 'phone')} required placeholder="9876543210" />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-gray-500 mb-1.5 block">Email</label>
-              <Input type="email" value={form.email} onChange={e => f(e.target.value, 'email')} placeholder="optional" />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-medium text-gray-500 mb-1.5 block">Role</label>
-              <select
-                className="flex h-9 w-full rounded-[10px] border border-[#e5e7e0] bg-white px-3 py-2 text-sm text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.04)] focus:outline-none focus:border-green-500/70 focus:ring-1 focus:ring-green-500/20 transition-colors"
-                value={form.role} onChange={e => f(e.target.value, 'role')}>
-                {ROLES.map(r => <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-medium text-gray-500 mb-1.5 block">Salary (₹/mo)</label>
-              <Input type="number" value={form.salary} onChange={e => f(e.target.value, 'salary')} placeholder="25000" />
-            </div>
-          </div>
-          <div>
-            <label className="text-xs font-medium text-gray-500 mb-1.5 block">Notes</label>
-            <textarea
-              className="flex w-full rounded-[10px] border border-[#e5e7e0] bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 shadow-[0_1px_2px_rgba(0,0,0,0.04)] focus:outline-none focus:border-green-500/70 focus:ring-1 focus:ring-green-500/20 transition-colors resize-none"
-              rows={2} value={form.notes} onChange={e => f(e.target.value, 'notes')} placeholder="Any additional notes..." />
-          </div>
-          <Separator />
-          {/* System Access */}
-          <div className="space-y-3">
-            <label className="flex items-center gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.systemAccess}
-                onChange={e => f(e.target.checked, 'systemAccess')}
-                className="w-4 h-4 rounded border-gray-300 text-green-600 focus:ring-green-500"
-              />
-              <div className="flex items-center gap-1.5">
-                <KeyRound size={13} className="text-gray-500" />
-                <span className="text-xs font-semibold text-gray-700">System Access</span>
-              </div>
-              <span className="text-[10px] text-gray-400 ml-auto">Allow login to ServeOS</span>
-            </label>
-            {form.systemAccess && (
-              <div className="space-y-3 pl-6 border-l-2 border-green-200 ml-2">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-medium text-gray-500 mb-1.5 block">Login Email *</label>
-                    <Input type="email" value={form.systemEmail} onChange={e => f(e.target.value, 'systemEmail')} required placeholder="user@konohacafe.com" />
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-gray-500 mb-1.5 block">
-                      {editMember?.userId ? 'New Password' : 'Password *'}
-                    </label>
-                    <Input type="password" value={form.systemPassword} onChange={e => f(e.target.value, 'systemPassword')}
-                      required={!editMember?.userId} placeholder={editMember?.userId ? 'Leave blank to keep' : 'Min 6 chars'} />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-medium text-gray-500 mb-1.5 block">System Role *</label>
-                    <select
-                      className="flex h-9 w-full rounded-[10px] border border-[#e5e7e0] bg-white px-3 py-2 text-sm text-gray-900 shadow-[0_1px_2px_rgba(0,0,0,0.04)] focus:outline-none focus:border-green-500/70 focus:ring-1 focus:ring-green-500/20 transition-colors"
-                      value={form.systemRole} onChange={e => f(e.target.value, 'systemRole')}>
-                      {SYSTEM_ROLES.map(r => <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>)}
-                    </select>
-                  </div>
-                  {form.systemRole === 'counter' && (
-                    <div>
-                      <label className="text-xs font-medium text-gray-500 mb-1.5 block">MPIN (4-6 digits)</label>
-                      <Input type="text" inputMode="numeric" maxLength={6} value={form.systemMpin}
-                        onChange={e => f(e.target.value.replace(/\D/g, '').slice(0, 6), 'systemMpin')} placeholder="e.g. 1234" />
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-          <Separator />
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" className="flex-1" onClick={() => setShowModal(false)}>Cancel</Button>
-            <Button type="submit" disabled={saving} className="flex-1">
-              {saving ? 'Saving...' : editMember ? 'Update' : 'Add'} Employee
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      <AddEmployeeModal 
+        isOpen={isAddOpen} 
+        onClose={() => setIsAddOpen(false)} 
+        onSuccess={() => { setIsAddOpen(false); fetchEmployees(); }} 
+        employees={employees} 
+      />
+
+      <EditEmployeeModal 
+        isOpen={!!editMember} 
+        onClose={() => setEditMember(null)} 
+        onSuccess={() => { setEditMember(null); fetchEmployees(); }} 
+        employees={employees} 
+        initialData={editMember} 
+      />
     </div>
   );
 }

@@ -65,15 +65,15 @@ function NavItem({ item, role, isExpanded }) {
           onClick={() => setOpen(v => !v)}
           title={!isExpanded ? item.label : undefined}
           className={cn(
-            'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-all group',
+            'w-full flex items-center gap-2.5 px-4 py-2.5 rounded-full text-sm font-semibold transition-all group',
             parentActive
-              ? 'bg-green-50 text-green-700 border border-green-200'
-              : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100',
+              ? 'bg-[#9df197] text-[#005c15] shadow-sm'
+              : 'text-[#4d626c] hover:text-[#2d3432] hover:bg-white/60',
             !isExpanded && 'justify-center px-0'
           )}
         >
           <Icon size={15} strokeWidth={parentActive ? 2.2 : 1.75}
-            className={cn('transition-colors shrink-0', parentActive ? 'text-green-600' : 'text-gray-600 group-hover:text-gray-700')}
+            className={cn('transition-colors shrink-0', parentActive ? 'text-[#005c15]' : 'text-[#4d626c] group-hover:text-[#2d3432]')}
           />
           {isExpanded && (
             <>
@@ -86,16 +86,20 @@ function NavItem({ item, role, isExpanded }) {
           )}
         </button>
         {open && isExpanded && (
-          <div className="mt-0.5 ml-4 pl-3 border-l border-[#e5e7e0] space-y-px">
+          <div className="mt-1 ml-4 pl-4 border-l-2 border-[#dde4e1] space-y-1">
             {visibleChildren.map(c => (
               <NavLink key={c.to} to={c.to} end
                 className={({ isActive }) => cn(
-                  'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all',
-                  isActive ? 'text-green-700 bg-green-50' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+                  'flex items-center gap-2 px-3 py-2 rounded-full text-xs font-semibold transition-all',
+                  isActive ? 'text-[#1c6d25] bg-[#eaefec]' : 'text-[#4d626c] hover:text-[#2d3432] hover:bg-white/40'
                 )}
               >
-                <span className="w-1 h-1 rounded-full bg-current opacity-50" />
-                {c.label}
+                {({ isActive }) => (
+                  <>
+                    <span className={cn("w-1.5 h-1.5 rounded-full bg-current", isActive ? "opacity-100" : "opacity-40")} />
+                    {c.label}
+                  </>
+                )}
               </NavLink>
             ))}
           </div>
@@ -108,10 +112,10 @@ function NavItem({ item, role, isExpanded }) {
     <NavLink to={item.to} end={item.end}
       title={!isExpanded ? item.label : undefined}
       className={({ isActive }) => cn(
-        'flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-all group',
+        'flex items-center gap-2.5 px-4 py-2.5 rounded-full text-sm font-semibold transition-all group',
         isActive
-          ? 'bg-green-50 text-green-700 border border-green-200'
-          : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100',
+          ? 'bg-[#9df197] text-[#005c15] shadow-sm'
+          : 'text-[#4d626c] hover:text-[#2d3432] hover:bg-white/60',
         !isExpanded && 'justify-center px-0'
       )}
     >
@@ -143,16 +147,16 @@ export default function Sidebar({ isExpanded }) {
 
   return (
     <aside className={cn(
-      "min-h-screen bg-white border-r border-[#e5e7e0] flex flex-col shrink-0 transition-all duration-200 overflow-hidden",
-      isExpanded ? "w-56" : "w-14"
+      "min-h-screen bg-[#f1f4f2] text-[#2d3432] flex flex-col shrink-0 transition-all duration-300 overflow-hidden shadow-[2px_0_12px_rgba(45,52,50,0.02)]",
+      isExpanded ? "w-[224px]" : "w-16"
     )}>
 
       {/* Brand */}
       <div className="px-4 pt-2 pb-2.5 flex items-center gap-3">
         {isExpanded ? (
-          <div className="min-w-0">
-            <p className="text-green-700 font-black text-xl leading-tight tracking-tight">ServeOS</p>
-            <p className="text-gray-500 text-[10px] font-semibold uppercase tracking-[0.15em] mt-0.5">Konoha Cafe</p>
+          <div className="min-w-0 pr-2">
+            <p className="text-[#1c6d25] font-manrope font-bold text-xl leading-tight tracking-tight">ServeOS</p>
+            <p className="text-[#59615f] text-[10px] font-bold uppercase tracking-[0.1em] mt-0.5">Konoha Cafe</p>
           </div>
         ) : (
           <div className="flex justify-center">
@@ -164,21 +168,21 @@ export default function Sidebar({ isExpanded }) {
         )}
       </div>
 
-      <Separator />
+      <div className="h-px bg-gradient-to-r from-transparent via-[#dde4e1] to-transparent w-4/5 mx-auto opacity-70" />
 
       {/* Nav */}
-      <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5">
+      <nav className="flex-1 overflow-y-auto px-4 py-6 space-y-8 glass-scrollbar">
         {NAV.map(({ section, items }) => {
           const filtered = items.filter(item => canSeeNavItem(user?.role, item.label));
           if (!filtered.length) return null;
           return (
-            <div key={section}>
+            <div key={section} className="space-y-1.5">
               {isExpanded && (
-                <p className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.12em] px-3 mb-1.5">
+                <p className="text-[10px] font-bold text-[#59615f] uppercase tracking-widest px-4 mb-3 opacity-80">
                   {section}
                 </p>
               )}
-              <div className="space-y-px">
+              <div className="space-y-1">
                 {filtered.map(item => <NavItem key={item.to} item={item} role={user?.role} isExpanded={isExpanded} />)}
               </div>
             </div>
@@ -186,10 +190,7 @@ export default function Sidebar({ isExpanded }) {
         })}
       </nav>
 
-      <Separator />
-
-      {/* Footer */}
-      <div className="px-2.5 py-3 space-y-2">
+      <div className="px-4 py-6 space-y-3 bg-gradient-to-t from-[#eaefec] to-transparent">
 
         {canCreateOrder && (
           <button
@@ -198,11 +199,11 @@ export default function Sidebar({ isExpanded }) {
             aria-label="Create a new order"
             title={!isExpanded ? 'New Order' : undefined}
             className={cn(
-              'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-semibold border border-green-700 bg-green-700 text-white shadow-sm transition-all hover:bg-green-800 hover:border-green-800 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600 focus-visible:ring-offset-2',
-              !isExpanded && 'justify-center px-0'
+              'w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-full text-sm font-bold bg-gradient-to-br from-[#1c6d25] to-[#096119] text-white shadow-[0_8px_16px_rgba(28,109,37,0.2)] transition-all hover:scale-[1.02] active:scale-95 hover:shadow-[0_12px_20px_rgba(28,109,37,0.3)]',
+              !isExpanded && 'px-0 h-12 w-12 mx-auto rounded-full'
             )}
           >
-            <Plus size={15} className="shrink-0" />
+            <Plus size={18} className="shrink-0" />
             {isExpanded && <span className="flex-1 text-left">New Order</span>}
           </button>
         )}
@@ -211,11 +212,11 @@ export default function Sidebar({ isExpanded }) {
           to="/settings"
           title={!isExpanded ? 'Settings' : undefined}
           className={({ isActive }) => cn(
-            'flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-all group',
+            'flex items-center gap-2.5 px-4 py-2.5 rounded-full text-sm font-semibold transition-all group',
             isActive
-              ? 'bg-green-50 text-green-700 border border-green-200'
-              : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100',
-            !isExpanded && 'justify-center px-0'
+              ? 'bg-[#9df197] text-[#005c15] shadow-sm'
+              : 'text-[#4d626c] hover:text-[#2d3432] hover:bg-white/60',
+            !isExpanded && 'justify-center px-0 bg-[#eaefec]'
           )}
         >
           {({ isActive }) => (

@@ -16,6 +16,23 @@ exports.createEmployee = async (req, res) => {
     if (systemRole === 'admin' && req.user.role !== 'admin') {
       return res.status(403).json({ success: false, message: 'Only admins can create admin users' });
     }
+
+    // ── Safety Barriers ──────────────────────────────────────
+    if (!empData.phone || !/^\d{10}$/.test(empData.phone)) {
+      return res.status(400).json({ success: false, message: 'Phone number must be exactly 10 digits.' });
+    }
+    const phoneTaken = await Employee.findOne({ phone: empData.phone, isActive: true });
+    if (phoneTaken) {
+      return res.status(409).json({ success: false, message: 'An employee with this phone number already exists.' });
+    }
+    if (systemAccess && systemEmail) {
+      const emailTaken = await User.findOne({ email: systemEmail.toLowerCase().trim() });
+      if (emailTaken) {
+        return res.status(409).json({ success: false, message: 'An account with this email already exists.' });
+      }
+    }
+    // ─────────────────────────────────────────────────────────
+
     const employee = await Employee.create(empData);
 
     if (systemAccess && systemEmail && systemPassword && systemRole) {
@@ -70,6 +87,28 @@ exports.updateEmployee = async (req, res) => {
     }
     const employee = await Employee.findById(req.params.id);
     if (!employee) return res.status(404).json({ success: false, message: 'Employee not found' });
+
+    // ── Safety Barriers ──────────────────────────────────────
+    if (empData.phone && !/^\d{10}$/.test(empData.phone)) {
+      return res.status(400).json({ success: false, message: 'Phone number must be exactly 10 digits.' });
+    }
+    if (empData.phone) {
+      const phoneTaken = await Employee.findOne({ phone: empData.phone, isActive: true, _id: { $ne: req.params.id } });
+      if (phoneTaken) {
+        return res.status(409).json({ success: false, message: 'An employee with this phone number already exists.' });
+      }
+    }
+    if (systemAccess && systemEmail) {
+      // Exclude the currently linked User doc from the check
+      const emailTaken = await User.findOne({
+        email: systemEmail.toLowerCase().trim(),
+        ...(employee.userId ? { _id: { $ne: employee.userId } } : {}),
+      });
+      if (emailTaken) {
+        return res.status(409).json({ success: false, message: 'An account with this email already exists.' });
+      }
+    }
+    // ─────────────────────────────────────────────────────────
 
     Object.assign(employee, empData);
 

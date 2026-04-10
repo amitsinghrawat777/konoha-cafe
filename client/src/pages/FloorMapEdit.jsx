@@ -18,29 +18,29 @@ const MIN_ZONE = 56;
 
 const snap = (v) => Math.round(v / GRID) * GRID;
 
-/* ── Status palette ── */
+/* ── Status palette (Clinical Connoisseur) ── */
 const ST = {
-  free:     { bg: '#f0fdf4', border: '#86efac', badge: '#22c55e', text: '#16a34a', chair: '#bbf7d0' },
-  occupied: { bg: '#fff7ed', border: '#fdba74', badge: '#f97316', text: '#ea580c', chair: '#fed7aa' },
-  booked:   { bg: '#eff6ff', border: '#93c5fd', badge: '#3b82f6', text: '#2563eb', chair: '#bfdbfe' },
-  reserved: { bg: '#faf5ff', border: '#c4b5fd', badge: '#a855f7', text: '#7c3aed', chair: '#ddd6fe' },
+  free:     { bg: '#ffffff', border: '#9df197', badge: '#1c6d25', text: '#005c15', chair: '#eaefec' },
+  occupied: { bg: '#fff7ed', border: '#fdba74', badge: '#ea580c', text: '#9a3412', chair: '#ffeed6' },
+  booked:   { bg: '#eff6ff', border: '#93c5fd', badge: '#3b82f6', text: '#1d4ed8', chair: '#dbeafe' },
+  reserved: { bg: '#faf5ff', border: '#d8b4fe', badge: '#a855f7', text: '#6b21a8', chair: '#f3e8ff' },
 };
 
 /* ── Zone color presets ── */
 const ZONE_COLORS = [
-  { label: 'Yellow',  value: '#fefce8' },
-  { label: 'Green',   value: '#f0fdf4' },
+  { label: 'Green',   value: '#f1f4f2' },
+  { label: 'Red',     value: '#fff1f2' },
   { label: 'Purple',  value: '#faf5ff' },
   { label: 'Orange',  value: '#fff7ed' },
   { label: 'Blue',    value: '#eff6ff' },
-  { label: 'Rose',    value: '#fff1f2' },
   { label: 'Cyan',    value: '#ecfeff' },
-  { label: 'Gray',    value: '#f9fafb' },
+  { label: 'Yellow',  value: '#fefce8' },
+  { label: 'Gray',    value: '#f8faf8' },
 ];
 
 /* ── Default zones for new floors ── */
 const DEFAULT_ZONES = [
-  { key: 'section-1', label: 'Main Area', x: 16, y: 16, w: 400, h: 300, color: '#f0fdf4' },
+  { key: 'section-1', label: 'Main Area', x: 16, y: 16, w: 400, h: 300, color: '#f1f4f2' },
 ];
 
 /* ── Table palette ── */
@@ -871,10 +871,10 @@ export default function FloorMapEdit() {
   return (
     <div className="flex animate-fade-in -m-5 overflow-hidden" style={{ height: 'calc(100vh - 64px)' }}>
       {/* ══ Left palette ══ */}
-      <div className="w-48 shrink-0 bg-white border-r border-[#e5e7e0] flex flex-col overflow-hidden">
-        <div className="px-3 py-3 border-b border-[#e5e7e0] shrink-0">
-          <h2 className="text-sm font-semibold text-gray-900">Elements</h2>
-          <p className="text-[10px] text-gray-400 mt-0.5">Click to add to canvas</p>
+      <div className="w-56 shrink-0 bg-[#ffffff] border-r border-[#dde4e1] flex flex-col overflow-hidden">
+        <div className="px-4 py-4 border-b border-[#dde4e1] shrink-0">
+          <h2 className="text-base font-manrope font-extrabold text-[#2d3432]">Elements</h2>
+          <p className="text-xs font-medium text-[#59615f] mt-0.5">Click to add to canvas</p>
         </div>
 
         <div className="flex-1 overflow-y-auto">
@@ -996,9 +996,9 @@ export default function FloorMapEdit() {
       </div>
 
       {/* ══ Canvas ══ */}
-      <div className="flex-1 flex flex-col overflow-hidden bg-[#f5f5f0]">
+      <div className="flex-1 flex flex-col overflow-hidden bg-[#f1f4f2]">
         {/* Toolbar */}
-        <div className="bg-white border-b border-[#e5e7e0] px-3 py-2 flex items-center gap-1.5 shrink-0">
+        <div className="bg-[#ffffff] border-b border-[#dde4e1] px-5 py-3 flex items-center gap-2 shrink-0">
           {floors.length > 1 && (
             <>
               <div className="flex items-center gap-0.5 p-0.5 bg-gray-100 rounded-lg">
@@ -1046,10 +1046,10 @@ export default function FloorMapEdit() {
         </div>
 
         {/* SVG Canvas */}
-        <div className="flex-1 overflow-hidden p-4">
+        <div className="flex-1 overflow-hidden p-6">
           {loading ? (
             <div className="flex items-center justify-center h-full">
-              <div className="w-7 h-7 border-2 border-green-600 border-t-transparent rounded-full animate-spin" />
+              <div className="w-7 h-7 border-2 border-[#1c6d25] border-t-transparent rounded-full animate-spin" />
             </div>
           ) : (
               <svg ref={svgRef} width="100%" height="100%" viewBox={vp.viewBox}

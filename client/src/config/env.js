@@ -1,8 +1,8 @@
 const config = {
-  apiUrl: import.meta.env.VITE_API_URL /*||'http://localhost:5000/api'*/,
-  socketUrl: import.meta.env.VITE_SOCKET_URL /*|| 'http://localhost:5000'*/,
+  apiUrl: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
+  socketUrl: import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000',
   razorpayKeyId: import.meta.env.VITE_RAZORPAY_KEY_ID || '',
-  tailwindCdnUrl: import.meta.env.VITE_TAILWIND_CDN_URL /*|| 'https://cdn.tailwindcss.com'*/,
+  tailwindCdnUrl: import.meta.env.VITE_TAILWIND_CDN_URL || 'https://cdn.tailwindcss.com',
   restaurantCoverImageUrl:
     import.meta.env.VITE_RESTAURANT_COVER_IMAGE_URL
     || 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=400&q=80',

@@ -15,12 +15,12 @@ import NewOrderModal from '../components/NewOrderModal';
 import MpinModal from '../components/MpinModal';
 import { needsMpinGate, isMpinSessionValid } from '../utils/permissions';
 
-/* ── Status palette ── */
+/* ── Status palette (Clinical Connoisseur) ── */
 const S = {
-  free:     { bg: '#f0fdf4', border: '#86efac', badge: '#22c55e', text: '#16a34a', chair: '#bbf7d0', label: 'Free' },
-  occupied: { bg: '#fff7ed', border: '#fdba74', badge: '#f97316', text: '#ea580c', chair: '#fed7aa', label: 'Occupied' },
-  booked:   { bg: '#eff6ff', border: '#93c5fd', badge: '#3b82f6', text: '#2563eb', chair: '#bfdbfe', label: 'Booked' },
-  reserved: { bg: '#faf5ff', border: '#c4b5fd', badge: '#a855f7', text: '#7c3aed', chair: '#ddd6fe', label: 'Reserved' },
+  free:     { bg: '#ffffff', border: '#9df197', badge: '#1c6d25', text: '#005c15', chair: '#eaefec', label: 'Free' },
+  occupied: { bg: '#fff7ed', border: '#fdba74', badge: '#ea580c', text: '#9a3412', chair: '#ffeed6', label: 'Occupied' },
+  booked:   { bg: '#eff6ff', border: '#93c5fd', badge: '#3b82f6', text: '#1d4ed8', chair: '#dbeafe', label: 'Booked' },
+  reserved: { bg: '#faf5ff', border: '#d8b4fe', badge: '#a855f7', text: '#6b21a8', chair: '#f3e8ff', label: 'Reserved' },
 };
 
 /* ── Chair positions around table ── */
@@ -108,12 +108,12 @@ function Tooltip({ table, svgRef }) {
 
   return (
     <g transform={`translate(${px}, ${py})`} style={{ pointerEvents: 'none' }}>
-      <rect x={-60} y={-40} width={120} height={38} rx={8} fill="#fff" stroke="#e5e7e0"
-        filter="url(#shadow)" />
-      <text x={0} y={-24} textAnchor="middle" fill="#374151" fontSize={9} fontWeight="700">
+      <rect x={-65} y={-45} width={130} height={42} rx={12} fill="rgba(248, 250, 248, 0.85)" stroke="rgba(255, 255, 255, 0.5)"
+        style={{ backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }} filter="url(#shadow)" />
+      <text x={0} y={-26} textAnchor="middle" fill="#2d3432" fontSize={10} fontFamily="Manrope" fontWeight="700">
         Table {table.name ? `${table.name} (#${table.number})` : table.number} · {table.capacity}p
       </text>
-      <text x={0} y={-12} textAnchor="middle" fill={st.text} fontSize={8} fontWeight="600">
+      <text x={0} y={-12} textAnchor="middle" fill={st.text} fontSize={8} fontFamily="Inter" fontWeight="600" letterSpacing="0.05em" textTransform="uppercase">
         {st.label}
       </text>
     </g>
@@ -149,32 +149,32 @@ function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
         className="absolute inset-0 bg-black/20 animate-fade-in" 
         onClick={onClose} 
       />
-      <div className="relative w-80 max-w-[90vw] bg-white shadow-2xl border-l border-[#e5e7e0] flex flex-col h-full overflow-y-auto animate-slide-in">
+      <div className="relative w-[340px] max-w-[90vw] bg-[#f8faf8] shadow-[0_0_40px_rgba(45,52,50,0.1)] flex flex-col h-full overflow-y-auto animate-slide-in p-2">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-[#e5e7e0]">
-        <h3 className="text-sm font-semibold text-gray-900">Table {table.name ? `${table.name} (#${table.number})` : table.number}</h3>
-        <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-md text-gray-400"><X size={14} /></button>
+      <div className="flex items-center justify-between px-4 py-4 rounded-t-2xl">
+        <h3 className="text-lg font-manrope font-bold text-[#2d3432] tracking-tight">Table {table.name ? `${table.name} (#${table.number})` : table.number}</h3>
+        <button onClick={onClose} className="p-1.5 hover:bg-[#dde4e1]/50 rounded-full text-[#59615f] transition-colors"><X size={16} /></button>
       </div>
 
       {/* Quick stats */}
-      <div className="p-4 space-y-3">
-        <div className="flex gap-2">
-          <div className="flex-1 bg-gray-50 rounded-xl p-2.5">
-            <p className="text-[10px] text-gray-400 mb-0.5">Seats</p>
-            <p className="text-sm font-bold text-gray-900 flex items-center gap-1"><Users size={12} className="text-gray-400" /> {table.capacity}</p>
+      <div className="px-4 space-y-3 pb-4">
+        <div className="flex gap-2.5">
+          <div className="flex-1 bg-white rounded-2xl p-3 shadow-[0_2px_8px_rgba(45,52,50,0.02)]">
+            <p className="text-[10px] font-bold text-[#59615f] uppercase tracking-[0.05em] mb-1">Seats</p>
+            <p className="text-sm font-bold text-[#2d3432] flex items-center gap-1.5"><Users size={14} className="text-[#acb3b1]" /> {table.capacity}</p>
           </div>
-          <div className="flex-1 bg-gray-50 rounded-xl p-2.5">
-            <p className="text-[10px] text-gray-400 mb-0.5">Section</p>
-            <p className="text-sm font-bold text-gray-900 capitalize">{table.section}</p>
+          <div className="flex-1 bg-white rounded-2xl p-3 shadow-[0_2px_8px_rgba(45,52,50,0.02)]">
+            <p className="text-[10px] font-bold text-[#59615f] uppercase tracking-[0.05em] mb-1">Section</p>
+            <p className="text-sm font-bold text-[#2d3432] capitalize">{table.section}</p>
           </div>
         </div>
-        <div className="rounded-xl p-2.5" style={{ backgroundColor: st.bg, borderColor: st.border, border: '1px solid' }}>
-          <p className="text-[10px]" style={{ color: st.text }}>Current status</p>
-          <p className="text-sm font-bold capitalize mt-0.5" style={{ color: st.text }}>{st.label}</p>
+        <div className="rounded-2xl p-3" style={{ backgroundColor: st.bg, border: `1px solid ${st.border}` }}>
+          <p className="text-[10px] font-bold uppercase tracking-[0.05em]" style={{ color: st.text }}>Current status</p>
+          <p className="text-sm font-bold capitalize mt-1" style={{ color: st.text }}>{st.label}</p>
         </div>
 
         {/* Shape info */}
-        <div className="flex items-center gap-2 text-xs text-gray-500 bg-gray-50 rounded-xl p-2.5">
+        <div className="flex items-center gap-2 text-xs font-medium text-[#4d626c] bg-white rounded-2xl p-3 shadow-[0_2px_8px_rgba(45,52,50,0.02)]">
           <span className="capitalize">{table.shape}</span> shape
           <span className="mx-auto" />
           <span>#{table.number}</span>
@@ -183,9 +183,9 @@ function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
 
       {/* Status changer */}
       {canManage && (
-      <div className="px-4 pb-4">
-        <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Change Status</p>
-        <div className="grid grid-cols-2 gap-1.5">
+      <div className="px-4 pb-4 mt-2">
+        <p className="text-[10px] font-bold text-[#59615f] uppercase tracking-[0.05em] mb-2.5">Change Status</p>
+        <div className="grid grid-cols-2 gap-2">
           {Object.entries(S).map(([key, cfg]) => (
             <button
               key={key}
@@ -197,12 +197,12 @@ function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
                 }
               }}
               disabled={key === table.status || isOccupied}
-              className={`px-2.5 py-2 rounded-lg text-xs font-semibold capitalize border transition-all ${
-                 (key === table.status || isOccupied) ? 'opacity-30 cursor-not-allowed' : 'hover:opacity-80 active:scale-95'
+              className={`px-3 py-2 rounded-xl text-xs font-semibold capitalize border transition-all ${
+                 (key === table.status || isOccupied) ? 'opacity-40 cursor-not-allowed' : 'hover:opacity-80 active:scale-95 shadow-sm'
               }`}
               style={{ borderColor: cfg.border, color: cfg.text, backgroundColor: cfg.bg }}
             >
-              <span className="w-2 h-2 rounded-full inline-block mr-1" style={{ backgroundColor: cfg.badge }} />
+              <span className="w-2.5 h-2.5 rounded-full inline-block mr-1.5" style={{ backgroundColor: cfg.badge }} />
               {cfg.label}
             </button>
           ))}
@@ -211,8 +211,8 @@ function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
       )}
 
       {/* Quick actions */}
-      <div className="px-4 pb-4 space-y-1.5 mt-auto border-t border-[#e5e7e0] pt-4">
-        <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Quick Actions</p>
+      <div className="px-4 pb-4 space-y-2 mt-auto pt-4">
+        <p className="text-[10px] font-bold text-[#59615f] uppercase tracking-[0.05em] mb-2.5">Quick Actions</p>
         
         {isOccupied && activeOrder && (
           <div className="bg-orange-50 rounded-xl p-3 border border-orange-100 mb-3 shadow-sm">
@@ -236,25 +236,24 @@ function InfoPanel({ table, onClose, onStatusChange, onAddOrder, role }) {
 
         {canManage && (
         <button onClick={() => onAddOrder(activeOrder)}
-          className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-white transition-colors w-full shadow-md ${
-            isOccupied ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-green-600 hover:bg-green-700'
+          className={`flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-xs font-bold text-white transition-all w-full shadow-md ${
+            isOccupied ? 'bg-[#4d626c] hover:bg-[#2d3432]' : 'bg-gradient-to-br from-[#1c6d25] to-[#096119] hover:opacity-90'
           }`}>
-          {isOccupied ? <Edit size={13} /> : <Plus size={13} />}
+          {isOccupied ? <Edit size={14} /> : <Plus size={14} />}
           {isOccupied ? 'Edit Order' : 'Add Order'}
-          <ArrowRight size={11} className="ml-auto opacity-60" />
         </button>
         )}
         <Link to="/orders"
-          className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-gray-700 font-medium hover:bg-gray-50 border border-[#e5e7e0] transition-colors">
-          <ShoppingCart size={13} className="text-gray-400" />
+          className="flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs text-[#2d3432] font-semibold hover:bg-white bg-white/50 border border-white transition-colors mt-2 shadow-sm">
+          <ShoppingCart size={14} className="text-[#4d626c]" />
           View orders
-          <ArrowRight size={11} className="ml-auto text-gray-300" />
+          <ArrowRight size={12} className="ml-auto text-[#acb3b1]" />
         </Link>
         <Link to="/bookings"
-          className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-gray-700 font-medium hover:bg-gray-50 border border-[#e5e7e0] transition-colors">
-          <CalendarDays size={13} className="text-gray-400" />
+          className="flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs text-[#2d3432] font-semibold hover:bg-white bg-white/50 border border-white transition-colors shadow-sm">
+          <CalendarDays size={14} className="text-[#4d626c]" />
           View bookings
-          <ArrowRight size={11} className="ml-auto text-gray-300" />
+          <ArrowRight size={12} className="ml-auto text-[#acb3b1]" />
         </Link>
       </div>
       </div>
@@ -374,18 +373,18 @@ export default function FloorMap() {
       {/* ── Main area ── */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top bar */}
-        <div className="flex items-center gap-3 px-5 py-3 bg-white border-b border-[#e5e7e0] shrink-0 flex-wrap">
-          <h1 className="text-base font-bold text-gray-900">Restaurant map</h1>
+        <div className="flex items-center gap-4 px-6 py-4 bg-[#f8faf8] shrink-0 flex-wrap relative z-10 transition-all">
+          <h1 className="text-xl font-manrope font-bold text-[#2d3432] tracking-tight">Restaurant Map</h1>
 
           {/* Floor tabs */}
           {floors.length > 0 && (
-            <div className="flex items-center gap-0.5 p-0.5 bg-gray-100 rounded-lg">
+            <div className="flex items-center gap-1 p-1 bg-[#f1f4f2] rounded-full shadow-[inset_0_2px_4px_rgba(45,52,50,0.02)]">
               {floors.map(f => (
                 <button key={f.key} onClick={() => { setActiveFloorKey(f.key); setSectionFilter('all'); setSelected(null); }}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all ${
-                    activeFloorKey === f.key ? 'bg-green-600 text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                  className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
+                    activeFloorKey === f.key ? 'bg-gradient-to-b from-[#1c6d25] to-[#096119] text-white shadow-[0_4px_8px_rgba(28,109,37,0.2)]' : 'text-[#4d626c] hover:text-[#2d3432] hover:bg-white/60'
                   }`}>
-                  <Layers size={11} />
+                  <Layers size={13} />
                   {f.name}
                 </button>
               ))}
@@ -394,68 +393,68 @@ export default function FloorMap() {
 
           {/* Section filter */}
           <select value={sectionFilter} onChange={e => setSectionFilter(e.target.value)}
-            className="text-xs bg-white border border-[#e5e7e0] rounded-lg px-2.5 py-1.5 text-gray-600">
+            className="text-xs font-semibold bg-[#eaefec] border-transparent rounded-full px-3 py-2 text-[#2d3432] focus:ring-2 focus:ring-[#1c6d25]/20 focus:border-transparent outline-none transition-all">
             <option value="all">All sections</option>
             {sections.map(s => <option key={s} value={s} className="capitalize">{s}</option>)}
           </select>
 
           {/* Status filter */}
           <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
-            className="text-xs bg-white border border-[#e5e7e0] rounded-lg px-2.5 py-1.5 text-gray-600">
+            className="text-xs font-semibold bg-[#eaefec] border-transparent rounded-full px-3 py-2 text-[#2d3432] focus:ring-2 focus:ring-[#1c6d25]/20 focus:border-transparent outline-none transition-all">
             <option value="all">All status</option>
             {Object.entries(S).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </select>
 
-          <div className="flex items-center gap-1.5 text-xs text-gray-400 bg-gray-50 border border-[#e5e7e0] px-2.5 py-1.5 rounded-lg">
-            <CalendarDays size={12} /> {today}
+          <div className="flex items-center gap-1.5 text-xs font-bold text-[#59615f] bg-[#f1f4f2] px-3.5 py-2 rounded-full">
+            <CalendarDays size={14} className="text-[#acb3b1]" /> {today}
           </div>
 
           <div className="ml-auto flex items-center gap-2">
             {/* Zoom controls */}
-            <div className="flex items-center gap-1 bg-gray-100 rounded-lg px-2 py-1">
-              <button onClick={vp.zoomOut} className="p-0.5 text-gray-400 hover:text-gray-600"><ZoomOut size={12} /></button>
-              <span className="text-[10px] font-mono text-gray-500 w-8 text-center">{vp.zoomPercent}%</span>
-              <button onClick={vp.zoomIn} className="p-0.5 text-gray-400 hover:text-gray-600"><ZoomIn size={12} /></button>
+            <div className="flex items-center gap-1 bg-[#eaefec] rounded-full px-2 py-1.5">
+              <button onClick={vp.zoomOut} className="p-0.5 text-[#59615f] hover:text-[#2d3432]"><ZoomOut size={13} /></button>
+              <span className="text-[10px] font-semibold text-[#59615f] w-8 text-center">{vp.zoomPercent}%</span>
+              <button onClick={vp.zoomIn} className="p-0.5 text-[#59615f] hover:text-[#2d3432]"><ZoomIn size={13} /></button>
             </div>
             <button onClick={vp.resetZoom} title="Reset view"
-              className="p-1.5 border border-[#e5e7e0] rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-50 transition-colors">
-              <Maximize2 size={12} />
+              className="p-1.5 rounded-full text-[#59615f] hover:text-[#2d3432] hover:bg-[#eaefec] transition-colors">
+              <Maximize2 size={15} />
             </button>
             {/* Tab toggle */}
-            <div className="flex items-center gap-0.5 p-0.5 bg-gray-100 rounded-lg">
+            <div className="flex items-center gap-1 p-1 bg-[#f1f4f2] rounded-full ml-1 shadow-[inset_0_2px_4px_rgba(45,52,50,0.02)]">
               {[['2d', '2D plan'], ['calendar', 'Calendar']].map(([k, l]) => (
                 <button key={k} onClick={() => setView(k)}
-                  className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
-                    view === k ? 'bg-green-600 text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
+                    view === k ? 'bg-white text-[#2d3432] shadow-sm' : 'text-[#4d626c] hover:text-[#2d3432]'
                   }`}>{l}</button>
               ))}
             </div>
-            <button onClick={fetchData}
-              className="p-1.5 border border-[#e5e7e0] rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-50 transition-colors">
-              <RefreshCw size={14} />
+            <button onClick={fetchData} title="Refresh map"
+              className="p-1.5 ml-1 rounded-full text-[#59615f] hover:text-[#2d3432] hover:bg-[#eaefec] transition-colors">
+              <RefreshCw size={15} />
             </button>
             <Link to="/floor-map/edit"
-              className="flex items-center gap-1.5 text-xs font-medium text-green-700 bg-green-50 border border-green-200 px-3 py-1.5 rounded-lg hover:bg-green-100 transition-colors">
-              <PenLine size={12} /> Edit Layout
+              className="flex items-center gap-1.5 text-xs font-bold text-[#1c6d25] bg-[#9df197]/30 px-4 py-2 rounded-full hover:bg-[#9df197]/50 transition-colors ml-2">
+              <PenLine size={13} /> Edit Layout
             </Link>
           </div>
         </div>
 
         {/* Canvas */}
         {view === '2d' ? (
-          <div className="flex-1 overflow-hidden p-5 bg-[#f5f5f0]">
+          <div className="flex-1 overflow-hidden p-6 bg-[#f1f4f2] relative z-0">
             {loading ? (
               <div className="flex justify-center items-center h-full">
-                <div className="w-7 h-7 border-2 border-green-600 border-t-transparent rounded-full animate-spin" />
+                <div className="w-8 h-8 border-3 border-[#1c6d25] border-t-transparent rounded-full animate-spin" />
               </div>
             ) : (
-              <svg ref={svgRef} width="100%" height="100%" viewBox={vp.viewBox} className="rounded-2xl bg-white border border-[#e5e7e0]"
-                style={{ boxShadow: '0 1px 6px rgba(0,0,0,0.06)', cursor: vp.isPanning ? 'grabbing' : vp.isPanMode ? 'grab' : 'default' }}
+              <svg ref={svgRef} width="100%" height="100%" viewBox={vp.viewBox} className="rounded-3xl bg-white/70 backdrop-blur-3xl shadow-[0_4px_24px_rgba(45,52,50,0.04)]"
+                style={{ cursor: vp.isPanning ? 'grabbing' : vp.isPanMode ? 'grab' : 'default' }}
                 onMouseDown={vp.handlers.onMouseDown}
                 onClick={(e) => { if (vp.didPanRef.current) return; if (e.target === e.currentTarget || e.target.tagName === 'rect' && e.target.dataset.zone) setSelected(null); }}>
                 <defs>
-                  <pattern id="vGrid" width="28" height="28" patternUnits="userSpaceOnUse">
-                    <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#f5f5f3" strokeWidth="0.5" />
+                  <pattern id="dotGrid" width="28" height="28" patternUnits="userSpaceOnUse">
+                    <circle cx="2" cy="2" r="1.5" fill="#acb3b1" opacity="0.15" />
                   </pattern>
                   <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
                     <feDropShadow dx="0" dy="1" stdDeviation="3" floodOpacity="0.1" />
@@ -463,16 +462,15 @@ export default function FloorMap() {
                 </defs>
 
                 {/* Base grid */}
-                <rect width="700" height="500" fill="url(#vGrid)" rx="16" />
+                <rect width="1000" height="800" fill="url(#dotGrid)" rx="24" />
 
                 {/* Section zones */}
                 {zones.map(z => (
                   <g key={z.key}>
-                    <rect data-zone="true" x={z.x} y={z.y} width={z.w} height={z.h} rx={10}
-                      fill={sectionFilter !== 'all' && sectionFilter !== z.key ? '#fafafa' : z.color}
-                      stroke="#e5e7e0" strokeWidth={0.6}
-                      opacity={sectionFilter !== 'all' && sectionFilter !== z.key ? 0.4 : 1} />
-                    <text x={z.x + 10} y={z.y + 16} fill="#b0b0a8" fontSize={8} fontWeight="700" letterSpacing="1.2">
+                    <rect data-zone="true" x={z.x} y={z.y} width={z.w} height={z.h} rx={16}
+                      fill={sectionFilter !== 'all' && sectionFilter !== z.key ? '#ffffff' : z.color}
+                      opacity={sectionFilter !== 'all' && sectionFilter !== z.key ? 0.3 : 1} />
+                    <text x={z.x + 12} y={z.y + 20} fill="#59615f" fontSize={9} fontWeight="800" letterSpacing="0.15em">
                       {z.label.toUpperCase()}
                     </text>
                   </g>
@@ -509,19 +507,19 @@ export default function FloorMap() {
             )}
 
             {/* Legend */}
-            <div className="flex items-center gap-5 mt-4 flex-wrap">
+            <div className="flex items-center gap-6 mt-5 flex-wrap px-2">
               {Object.entries(S).map(([key, cfg]) => (
-                <div key={key} className="flex items-center gap-1.5 text-xs text-gray-500">
-                  <span className="w-3 h-3 rounded-sm shrink-0" style={{ backgroundColor: cfg.badge }} />
+                <div key={key} className="flex items-center gap-2 text-xs font-semibold text-[#4d626c]">
+                  <span className="w-3 h-3 rounded-full shrink-0 shadow-sm" style={{ backgroundColor: cfg.badge }} />
                   {cfg.label}
-                  <span className="font-semibold text-gray-700">({counts[key] || 0})</span>
+                  <span className="font-bold text-[#2d3432] ml-0.5">{counts[key] || 0}</span>
                 </div>
               ))}
-              <span className="text-xs text-gray-300 mx-2">|</span>
-              <span className="text-xs text-gray-500">
-                Total: <strong className="text-gray-700">{floorTables.length}</strong> tables
-                · <strong className="text-gray-700">{floorTables.reduce((s, t) => s + t.capacity, 0)}</strong> seats
-              </span>
+              <div className="w-px h-4 bg-[#dde4e1] mx-1" />
+              <div className="text-xs font-medium text-[#59615f]">
+                Total: <strong className="text-[#2d3432] font-black tracking-tight">{floorTables.length}</strong> tables
+                <span className="mx-1.5 text-[#acb3b1]">•</span> <strong className="text-[#2d3432] font-black tracking-tight">{floorTables.reduce((s, t) => s + t.capacity, 0)}</strong> seats
+              </div>
             </div>
           </div>
         ) : (
