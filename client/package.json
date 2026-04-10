@@ -23,6 +23,8 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
+    "firebase": "^12.11.0",
+    "firebase-admin": "^13.7.0",
     "lucide-react": "^0.395.0",
     "razorpay": "^2.9.2",
     "react": "^18.3.1",

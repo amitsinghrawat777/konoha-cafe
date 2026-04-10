@@ -8,6 +8,8 @@ import { useAuth } from '../context/AuthContext';
 import NewOrderModal from '../components/NewOrderModal';
 import CheckoutModal from '../components/CheckoutModal';
 import BillPreviewModal from '../components/BillPreviewModal';
+import MpinModal from '../components/MpinModal';
+import { needsMpinGate, isMpinSessionValid } from '../utils/permissions';
 
 /* ── Status → column mapping ── */
 const COLUMNS = [
@@ -280,6 +282,7 @@ export default function Orders() {
   const [activeTab, setActiveTab] = useState('active');
   const [checkoutOrder, setCheckoutOrder] = useState(null);
   const [previewOrder, setPreviewOrder] = useState(null);
+  const [showMpinModal, setShowMpinModal] = useState(false);
   const { socket } = useSocket() || {};
   const { user } = useAuth();
   const canManage = user?.role !== 'chef';
@@ -289,6 +292,19 @@ export default function Orders() {
     setActiveTab('active');
     setShowModal(true);
   }, []);
+
+  const tryOpenNewOrderModal = useCallback(() => {
+    if (needsMpinGate(user?.role) && user?.hasMpin && !isMpinSessionValid()) {
+      setShowMpinModal(true);
+    } else {
+      openNewOrderModal();
+    }
+  }, [user, openNewOrderModal]);
+
+  const onMpinSuccess = () => {
+    setShowMpinModal(false);
+    openNewOrderModal();
+  };
 
   const fetchOrders = useCallback(async () => {
     try {
@@ -310,9 +326,9 @@ export default function Orders() {
   useEffect(() => {
     if (!canManage || !location.state?.openNewOrder) return;
 
-    openNewOrderModal();
+    tryOpenNewOrderModal();
     navigate(location.pathname, { replace: true, state: null });
-  }, [canManage, location.state, location.pathname, navigate, openNewOrderModal]);
+  }, [canManage, location.state, location.pathname, navigate, tryOpenNewOrderModal]);
 
   const handleStatusUpdate = async (id, status, paymentMethod = null) => {
     try { 
@@ -388,7 +404,7 @@ export default function Orders() {
             <RefreshCw size={14} />
           </button>
           {canManage && activeTab === 'active' && (
-            <button onClick={openNewOrderModal} className="btn-primary flex items-center gap-1.5">
+            <button onClick={tryOpenNewOrderModal} className="btn-primary flex items-center gap-1.5">
               <Plus size={14} /> <span className="hidden sm:inline">New order</span>
             </button>
           )}
@@ -538,6 +554,13 @@ export default function Orders() {
         isOpen={!!previewOrder}
         onClose={() => setPreviewOrder(null)}
         order={previewOrder}
+      />
+
+      <MpinModal
+        isOpen={showMpinModal}
+        onSuccess={onMpinSuccess}
+        onCancel={() => setShowMpinModal(false)}
+        title="Enter MPIN for New Order"
       />
     </div>
   );

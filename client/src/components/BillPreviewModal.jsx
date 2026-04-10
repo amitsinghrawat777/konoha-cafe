@@ -4,6 +4,7 @@ import { Button } from './ui/button';
 import { Printer, X } from 'lucide-react';
 import Receipt from './Receipt';
 import api from '../utils/api';
+import config from '../config/env';
 
 export default function BillPreviewModal({ isOpen, onClose, order }) {
   const receiptRef = useRef(null);
@@ -23,7 +24,7 @@ export default function BillPreviewModal({ isOpen, onClose, order }) {
       <html>
         <head>
           <title>Receipt — ${order?.orderNumber || ''}</title>
-          <script src="https://cdn.tailwindcss.com"></script>
+          <script src="${config.tailwindCdnUrl}"></script>
           <style>
             @page { margin: 0; }
             body { padding: 20px; font-family: monospace; display: flex; justify-content: center; background: white; color: black; }

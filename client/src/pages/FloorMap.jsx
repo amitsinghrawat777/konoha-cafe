@@ -12,6 +12,8 @@ import toast from 'react-hot-toast';
 import { FixtureShape } from './FloorMapEdit';
 import useViewport from '../hooks/useViewport';
 import NewOrderModal from '../components/NewOrderModal';
+import MpinModal from '../components/MpinModal';
+import { needsMpinGate, isMpinSessionValid } from '../utils/permissions';
 
 /* ── Status palette ── */
 const S = {
@@ -276,10 +278,22 @@ export default function FloorMap() {
   const [showOrderModal, setShowOrderModal] = useState(false);
   const [editingOrder,  setEditingOrder]  = useState(null);
   const [orderTable,    setOrderTable]    = useState(null);
+  const [showMpinModal, setShowMpinModal] = useState(false);
+  const [pendingTableSelection, setPendingTableSelection] = useState(null);
+  
   const svgRef  = useRef(null);
   const vp = useViewport(svgRef, 700, 500);
   const { socket } = useSocket() || {};
   const { user } = useAuth();
+  
+  const handleTableSelect = (table) => {
+    if (needsMpinGate(user?.role) && user?.hasMpin && !isMpinSessionValid()) {
+      setPendingTableSelection(table);
+      setShowMpinModal(true);
+      return;
+    }
+    setSelected(table);
+  };
 
   /* ── Fetch floors + tables ── */
   const fetchData = async () => {
@@ -482,7 +496,7 @@ export default function FloorMap() {
                 {filtered.map(table => (
                   <TableSVG key={table._id} table={table}
                     isSelected={selected?._id === table._id}
-                    onSelect={setSelected}
+                    onSelect={handleTableSelect}
                     onHover={setHovered}
                   />
                 ))}
@@ -524,32 +538,62 @@ export default function FloorMap() {
       {/* ── Right detail panel ── */}
       {selected && (
         <DetailPanel
-          table={selected}
-          onClose={() => setSelected(null)}
-          onStatusChange={handleStatusChange}
-          role={user?.role}
-          onOpenOrderModal={(order) => { setOrderTable(selected); setSelected(null); setEditingOrder(order || null); setShowOrderModal(true); }}
-        />
-      )}
+            table={selected}
+            onClose={() => setSelected(null)}
+            onStatusChange={handleStatusChange}
+            role={user?.role}
+            onOpenOrderModal={(order) => {
+              if (needsMpinGate(user?.role) && user?.hasMpin && !isMpinSessionValid()) {
+                setPendingTableSelection({ table: selected, isDirectOrder: true });
+                setSelected(null);
+                setShowMpinModal(true);
+                return;
+              }
+              setOrderTable(selected); setSelected(null); setEditingOrder(order || null); setShowOrderModal(true);
+            }}
+          />
+        )}
 
-      {showOrderModal && orderTable && (
-        <NewOrderModal 
-          existingOrder={editingOrder}
-          initialTableId={orderTable._id}
-          initialTableNumber={orderTable.number ?? orderTable.tableNumber}
-          onSave={async (f) => {
-            if (editingOrder) {
-               await api.put(`/orders/${editingOrder._id}`, f);
-               toast.success('Order updated');
-            } else {
-               await api.post('/orders', f);
-               toast.success('Order placed');
-            }
-            fetchData();
-          }}
-          onClose={() => { setShowOrderModal(false); setEditingOrder(null); setOrderTable(null); }}
-        />
-      )}
-    </div>
-  );
-}
+        {showOrderModal && orderTable && (
+          <NewOrderModal
+            existingOrder={editingOrder}
+            initialTableId={orderTable._id}
+            initialTableNumber={orderTable.number ?? orderTable.tableNumber}
+            onSave={async (f) => {
+              if (editingOrder) {
+                 await api.put(`/orders/${editingOrder._id}`, f);
+                 toast.success('Order updated');
+              } else {
+                 await api.post('/orders', f);
+                 toast.success('Order placed');
+              }
+              fetchData();
+            }}
+            onClose={() => { setShowOrderModal(false); setEditingOrder(null); setOrderTable(null); }}     
+          />
+        )}
+
+        {showMpinModal && (
+          <MpinModal
+            onSuccess={() => {
+              setShowMpinModal(false);
+              if (pendingTableSelection) {
+                if (pendingTableSelection.isDirectOrder) {
+                  setOrderTable(pendingTableSelection.table);
+                  setEditingOrder(null);
+                  setShowOrderModal(true);
+                } else {
+                  setSelected(pendingTableSelection);
+                }
+                setPendingTableSelection(null);
+              }
+            }}
+            onCancel={() => {
+              setShowMpinModal(false);
+              setPendingTableSelection(null);
+            }}
+          />
+        )}
+      </div>
+    );
+  }

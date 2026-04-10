@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useAuth } from '../../context/AuthContext';
 import useDebounce from '../../hooks/useDebounce';
+import config from '../../config/env';
 
 const PAGE_META = {
   '/':               { title: 'Dashboard',      crumb: [] },
@@ -48,7 +49,7 @@ function greeting() {
   return 'Good evening';
 }
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const API_BASE = config.apiUrl.replace(/\/api$/, '');
 
 // Status color map for table results
 const TABLE_STATUS_COLORS = {

@@ -8,9 +8,10 @@ import { Input } from '@/components/ui/input';
 import Modal from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import config from '../config/env';
 
 const CATEGORIES = ['starters', 'mains', 'desserts', 'beverages', 'specials', 'anime-special'];
-const SERVER_URL = import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:5000';
+const SERVER_URL = config.socketUrl;
 
 /* ── Toggle switch helper ── */
 function Toggle({ checked, onChange, disabled }) {

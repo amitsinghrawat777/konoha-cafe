@@ -1,5 +1,14 @@
-const jwt = require('jsonwebtoken');
+const admin = require('firebase-admin');
 const User = require('../models/User');
+
+// Initialize Firebase Admin if not already initialized
+if (!admin.apps.length) {
+  // Use explicit cert path to guarantee it connects regardless of where the script runs from
+  const serviceAccount = require('../firebase-service-account.json');
+  admin.initializeApp({
+    credential: admin.credential.cert(serviceAccount)
+  });
+}
 
 const protect = async (req, res, next) => {
   let token;
@@ -13,14 +22,26 @@ const protect = async (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = await User.findById(decoded.id).select('-password');
-    if (!req.user) {
-      return res.status(401).json({ success: false, message: 'User no longer exists' });
-    }
+    // Verify token with checkRevoked flag set to true
+    const decodedToken = await admin.auth().verifyIdToken(token, true);
+    req.firebaseUser = decodedToken;
+    
+    // We only attach to req.user if they exist in MongoDB
+    req.user = await User.findOne({ firebaseUid: decodedToken.uid });
+
+    // Pass through to controller
     next();
   } catch (error) {
-    return res.status(401).json({ success: false, message: 'Not authorized, token failed' });
+    console.error('Firebase token verification error:', error.code || error.message);
+    
+    if (error.code === 'auth/id-token-expired') {
+      return res.status(401).json({ success: false, message: 'Token expired. Please re-authenticate.', code: 'TOKEN_EXPIRED' });
+    }
+    if (error.code === 'auth/id-token-revoked') {
+      return res.status(401).json({ success: false, message: 'Token revoked. Please log in again.', code: 'TOKEN_REVOKED' });
+    }
+    
+    return res.status(401).json({ success: false, message: 'Not authorized, token invalid', error: error.message });
   }
 };
 

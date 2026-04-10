@@ -1,7 +1,11 @@
 const uploadToImgbb = async (buffer) => {
   const API_KEY = process.env.IMGBB_API_KEY;
+  const API_URL = process.env.IMGBB_API_URL;
   if (!API_KEY) {
     throw new Error('IMGBB_API_KEY is missing in environment variables');
+  }
+  if (!API_URL) {
+    throw new Error('IMGBB_API_URL is missing in environment variables');
   }
 
   const base64Image = buffer.toString('base64');
@@ -9,7 +13,7 @@ const uploadToImgbb = async (buffer) => {
   params.append('image', base64Image);
 
   try {
-    const response = await fetch(`https://api.imgbb.com/1/upload?key=${API_KEY}`, {
+    const response = await fetch(`${API_URL}?key=${API_KEY}`, {
       method: 'POST',
       body: params,
     });

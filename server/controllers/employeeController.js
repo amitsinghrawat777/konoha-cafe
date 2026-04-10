@@ -1,5 +1,6 @@
 const Employee = require('../models/Employee');
 const User = require('../models/User');
+const admin = require('firebase-admin');
 
 exports.getEmployees = async (req, res) => {
   try {
@@ -12,22 +13,47 @@ exports.createEmployee = async (req, res) => {
   try {
     const { systemAccess, systemEmail, systemPassword, systemRole, systemMpin, ...empData } = req.body;
 
+    if (systemRole === 'admin' && req.user.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Only admins can create admin users' });
+    }
     const employee = await Employee.create(empData);
 
     if (systemAccess && systemEmail && systemPassword && systemRole) {
-      const userData = {
-        name: empData.name,
-        email: systemEmail,
-        password: systemPassword,
-        role: systemRole,
-        phone: empData.phone || '',
-      };
-      if (systemMpin && /^\d{4,6}$/.test(systemMpin)) {
-        userData.mpin = systemMpin;
+      let userRecord;      try {
+        userRecord = await admin.auth().createUser({
+          email: systemEmail,
+          password: systemPassword,
+          displayName: empData.name
+        });
+      } catch (firebaseErr) {
+        // Rollback employee if Firebase fails
+        await Employee.findByIdAndDelete(employee._id);
+        return res.status(400).json({ success: false, message: `Firebase Error: ${firebaseErr.message}` });
       }
-      const user = await User.create(userData);
-      employee.userId = user._id;
-      await employee.save();
+
+      try {
+        const userData = {
+          name: empData.name,
+          email: systemEmail,
+          role: systemRole,
+          phone: empData.phone || '',
+          firebaseUid: userRecord.uid
+        };
+        // NOTE: We intentionally do not save the systemPassword into MongoDB as Firebase handles it.
+        
+        if (systemMpin && /^\d{4,6}$/.test(systemMpin)) {
+          userData.mpin = systemMpin;
+        }
+        
+        const user = await User.create(userData);
+        employee.userId = user._id;
+        await employee.save();
+      } catch (mongoErr) {
+        // Rollback Firebase user if Mongo fails
+        await admin.auth().deleteUser(userRecord.uid);
+        await Employee.findByIdAndDelete(employee._id);
+        return res.status(400).json({ success: false, message: `MongoDB Error: ${mongoErr.message}` });
+      }
     }
 
     const populated = await Employee.findById(employee._id).populate('userId', 'email role hasMpin isActive');
@@ -38,7 +64,9 @@ exports.createEmployee = async (req, res) => {
 exports.updateEmployee = async (req, res) => {
   try {
     const { systemAccess, systemEmail, systemPassword, systemRole, systemMpin, ...empData } = req.body;
-
+    if (systemRole === 'admin' && req.user.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Only admins can grant admin privileges' });
+    }
     const employee = await Employee.findById(req.params.id);
     if (!employee) return res.status(404).json({ success: false, message: 'Employee not found' });
 
@@ -54,7 +82,10 @@ exports.updateEmployee = async (req, res) => {
           user.role = systemRole;
           user.phone = empData.phone || user.phone;
           user.isActive = true;
-          if (systemPassword) user.password = systemPassword;
+          // IMPORTANT: If systemPassword is provided, it should update Firebase password, not Mongo
+          if (systemPassword) {
+            await admin.auth().updateUser(user.firebaseUid, { password: systemPassword }).catch(e => console.error("Firebase update err", e));
+          }
           if (systemMpin && /^\d{4,6}$/.test(systemMpin)) {
             user.mpin = systemMpin;
           }
@@ -62,21 +93,38 @@ exports.updateEmployee = async (req, res) => {
         }
       } else {
         // Create new linked user
-        const userData = {
-          name: empData.name || employee.name,
-          email: systemEmail,
-          password: systemPassword,
-          role: systemRole,
-          phone: empData.phone || employee.phone || '',
-        };
-        if (!userData.password) {
-          return res.status(400).json({ success: false, message: 'Password required for new system access' });
+        let userRecord;
+        try {
+          userRecord = await admin.auth().createUser({
+            email: systemEmail,
+            password: systemPassword,
+            displayName: empData.name || employee.name
+          });
+        } catch (firebaseErr) {
+            return res.status(400).json({ success: false, message: `Firebase Error: ${firebaseErr.message}` });
         }
-        if (systemMpin && /^\d{4,6}$/.test(systemMpin)) {
-          userData.mpin = systemMpin;
+        
+        try {
+          const userData = {
+            name: empData.name || employee.name,
+            email: systemEmail,
+            role: systemRole,
+            phone: empData.phone || employee.phone || '',
+            firebaseUid: userRecord.uid
+          };
+          if (!systemPassword) {
+            // Password is dealt with by Firebase, but must be passed via dashboard request
+            return res.status(400).json({ success: false, message: 'Password required for new system access' });
+          }
+          if (systemMpin && /^\d{4,6}$/.test(systemMpin)) {
+            userData.mpin = systemMpin;
+          }
+          const user = await User.create(userData);
+          employee.userId = user._id;
+        } catch (mongoErr) {
+          await admin.auth().deleteUser(userRecord.uid);
+          return res.status(400).json({ success: false, message: `MongoDB Error: ${mongoErr.message}` });
         }
-        const user = await User.create(userData);
-        employee.userId = user._id;
       }
     } else if (!systemAccess && employee.userId) {
       // Revoke system access

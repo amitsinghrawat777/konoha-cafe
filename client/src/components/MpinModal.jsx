@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Shield, AlertCircle } from 'lucide-react';
 import api from '../utils/api';
+import { setMpinSession } from '../utils/permissions';
 
 export default function MpinModal({ isOpen, onSuccess, onCancel, title = 'Enter MPIN' }) {
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
@@ -50,6 +51,7 @@ export default function MpinModal({ isOpen, onSuccess, onCancel, title = 'Enter 
     setError('');
     try {
       await api.post('/auth/mpin/verify', { mpin });
+      setMpinSession();
       onSuccess();
     } catch (err) {
       setError(err.response?.data?.message || 'Verification failed');

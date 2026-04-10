@@ -5,6 +5,7 @@ import { Input } from './ui/input';
 import { Printer, ArrowRight, Banknote, Smartphone, CreditCard, Check, Tag } from 'lucide-react';
 import Receipt from './Receipt';
 import api from '../utils/api';
+import config from '../config/env';
 import toast from 'react-hot-toast';
 
 const METHODS = [
@@ -141,9 +142,10 @@ export default function CheckoutModal({ isOpen, onClose, order, onPaymentComplet
         paymentType: isPartial ? 'partial' : 'full',
       });
       const rzpOrder = createRes.data.data;
+      const razorpayKey = config.razorpayKeyId || keyRes.data.key;
 
       const options = {
-        key: keyRes.data.key,
+        key: razorpayKey,
         amount: rzpOrder.amount,
         currency: rzpOrder.currency,
         name: cafe?.name || 'Konoha Cafe',
@@ -201,7 +203,7 @@ export default function CheckoutModal({ isOpen, onClose, order, onPaymentComplet
       <html>
         <head>
           <title>Receipt — ${paidOrder?.orderNumber || ''}</title>
-          <script src="https://cdn.tailwindcss.com"></script>
+          <script src="${config.tailwindCdnUrl}"></script>
           <style>
             @page { margin: 0; }
             body { padding: 20px; font-family: monospace; display: flex; justify-content: center; background: white; color: black; }
@@ -227,7 +229,7 @@ export default function CheckoutModal({ isOpen, onClose, order, onPaymentComplet
       <html>
         <head>
           <title>Receipt — ${order?.orderNumber || ''}</title>
-          <script src="https://cdn.tailwindcss.com"></script>
+          <script src="${config.tailwindCdnUrl}"></script>
           <style>
             @page { margin: 0; }
             body { padding: 20px; font-family: monospace; display: flex; justify-content: center; background: white; color: black; }

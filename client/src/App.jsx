@@ -1,10 +1,10 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
 import Layout from './components/Layout/Layout';
 import { canAccessRoute } from './utils/permissions';
-import MpinGate from './components/MpinGate';
+import toast from 'react-hot-toast';
 
 /* ─── Eagerly loaded ─────────────────────────────────── */
 import Login     from './pages/Login';
@@ -53,18 +53,25 @@ function ProtectedRoute({ children }) {
 
 function RoleRoute({ path, children }) {
   const { user } = useAuth();
-  if (!user || !canAccessRoute(user.role, path)) {
+  const [redirect, setRedirect] = useState(false);
+
+  useEffect(() => {
+    if (user && !canAccessRoute(user.role, path)) {
+      toast.error("Permission Denied", { id: 'permission-toast' });
+      setRedirect(true);
+    }
+  }, [user, path]);
+
+  if (redirect || (user && !canAccessRoute(user.role, path))) {
     return <Navigate to="/" replace />;
   }
   return children;
 }
 
-function Gated({ path, children, exempt }) {
+function Gated({ path, children }) {
   return (
     <RoleRoute path={path}>
-      <MpinGate exempt={exempt}>
-        {children}
-      </MpinGate>
+      {children}
     </RoleRoute>
   );
 }
@@ -87,7 +94,7 @@ function AppRoutes() {
         }
       >
         {/* ── MAIN ── */}
-        <Route index element={<Gated path="/" exempt><Dashboard /></Gated>} />
+        <Route index element={<Gated path="/"><Dashboard /></Gated>} />
         <Route path="floor-map" element={<Gated path="/floor-map"><Suspense fallback={<PageLoader />}><FloorMap /></Suspense></Gated>} />
         <Route path="floor-map/edit" element={<Gated path="/floor-map/edit"><Suspense fallback={<PageLoader />}><FloorMapEdit /></Suspense></Gated>} />
         <Route path="orders" element={<Gated path="/orders"><Suspense fallback={<PageLoader />}><Orders /></Suspense></Gated>} />

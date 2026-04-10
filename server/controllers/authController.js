@@ -1,15 +1,11 @@
 const User = require('../models/User');
 const Subscription = require('../models/Subscription');
-const jwt = require('jsonwebtoken');
-
-const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRE });
-};
 
 const isLiveSubscriptionStatus = (status) => ['active', 'trialing', 'past_due'].includes(status);
 
 const getSubscriptionSnapshot = async () => {
   const fallback = { subscriptionPlan: 'trial', subscriptionStatus: 'trialing' };
+
 
   try {
     const subscription = await Subscription.findOne({ scopeKey: 'default' }).select('plan status endDate');
@@ -42,36 +38,50 @@ const serializeAuthUser = (user, subscription = {}) => ({
   subscriptionStatus: subscription.subscriptionStatus || 'active',
 });
 
-exports.register = async (req, res) => {
+exports.syncUser = async (req, res) => {
   try {
-    const { name, email, password, role } = req.body;
-    const user = await User.create({ name, email, password, role });
-    const token = generateToken(user._id);
-    const subscription = await getSubscriptionSnapshot();
-    res.status(201).json({ success: true, token, user: serializeAuthUser(user, subscription) });
-  } catch (error) {
-    res.status(400).json({ success: false, message: error.message });
-  }
-};
-
-exports.login = async (req, res) => {
-  try {
-    const { email, password } = req.body;
-    if (!email || !password) return res.status(400).json({ success: false, message: 'Provide email and password' });
-    const user = await User.findOne({ email }).select('+password');
-    if (!user || !(await user.matchPassword(password))) {
-      return res.status(401).json({ success: false, message: 'Invalid credentials' });
+    const firebaseUser = req.firebaseUser;
+    
+    if (!firebaseUser || !firebaseUser.uid) {
+      return res.status(401).json({ success: false, message: 'Invalid or missing Firebase token' });
     }
-    const token = generateToken(user._id);
+
+    let user = await User.findOne({ firebaseUid: firebaseUser.uid });
+
+    if (!user) {
+      // First check if a user with this email exists (e.g., from seed data or previous registration)
+      user = await User.findOne({ email: firebaseUser.email });
+
+      if (user) {
+        // Link the existing user to this Firebase UID
+        user.firebaseUid = firebaseUser.uid;
+        await user.save();
+      } else {
+        // Create an entirely new user
+        user = await User.create({
+          firebaseUid: firebaseUser.uid,
+          name: firebaseUser.name || firebaseUser.email?.split('@')[0] || 'Unknown User',
+          email: firebaseUser.email,
+          role: 'employee', // Default role for new users
+          avatar: firebaseUser.picture || '',
+        });
+      }
+    }
+
     const subscription = await getSubscriptionSnapshot();
-    res.json({ success: true, token, user: serializeAuthUser(user, subscription) });
+    res.json({ success: true, user: serializeAuthUser(user, subscription) });
   } catch (error) {
+    console.error('syncUser error:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 };
 
 exports.getMe = async (req, res) => {
   try {
+    if (!req.user) {
+      // User passed firebase auth but not in DB yet
+      return res.status(404).json({ success: false, message: 'User not found in DB' });
+    }
     const user = await User.findById(req.user.id);
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
@@ -85,7 +95,8 @@ exports.getMe = async (req, res) => {
 
 exports.updateProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select('+password');
+    if (!req.user) return res.status(404).json({ success: false, message: 'User not found' });
+    const user = await User.findById(req.user.id);
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
@@ -93,26 +104,9 @@ exports.updateProfile = async (req, res) => {
     if (req.body.name !== undefined) user.name = String(req.body.name || '').trim();
     if (req.body.avatar !== undefined) user.avatar = req.body.avatar;
     if (req.body.phone !== undefined) user.phone = String(req.body.phone || '').trim();
-    if (req.body.email !== undefined) user.email = String(req.body.email || '').trim().toLowerCase();
-
-    const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
-    if (newPassword) {
-      const currentPassword = req.body.currentPassword;
-      if (!currentPassword) {
-        return res.status(400).json({ success: false, message: 'Current password is required to change password' });
-      }
-
-      const matched = await user.matchPassword(currentPassword);
-      if (!matched) {
-        return res.status(401).json({ success: false, message: 'Current password is incorrect' });
-      }
-
-      if (newPassword.length < 6) {
-        return res.status(400).json({ success: false, message: 'New password must be at least 6 characters' });
-      }
-
-      user.password = newPassword;
-    }
+    
+    // Notice we do NOT allow email changes nor password changes here anymore, 
+    // as Firebase manages credentials for email and social logins.
 
     await user.save();
     const subscription = await getSubscriptionSnapshot();
@@ -124,16 +118,13 @@ exports.updateProfile = async (req, res) => {
 
 exports.setupMpin = async (req, res) => {
   try {
-    const { password, mpin } = req.body;
+    const { mpin } = req.body;
     if (!mpin || !/^\d{4,6}$/.test(mpin)) {
       return res.status(400).json({ success: false, message: 'MPIN must be 4-6 digits' });
     }
-    if (!password) {
-      return res.status(400).json({ success: false, message: 'Password required' });
-    }
-    const user = await User.findById(req.user.id).select('+password');
-    if (!user || !(await user.matchPassword(password))) {
-      return res.status(401).json({ success: false, message: 'Incorrect password' });
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
     }
     user.mpin = mpin;
     await user.save();
@@ -161,13 +152,9 @@ exports.verifyMpin = async (req, res) => {
 
 exports.removeMpin = async (req, res) => {
   try {
-    const { password } = req.body;
-    if (!password) {
-      return res.status(400).json({ success: false, message: 'Password required' });
-    }
-    const user = await User.findById(req.user.id).select('+password');
-    if (!user || !(await user.matchPassword(password))) {
-      return res.status(401).json({ success: false, message: 'Incorrect password' });
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
     }
     user.mpin = undefined;
     user.hasMpin = false;

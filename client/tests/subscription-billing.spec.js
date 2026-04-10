@@ -24,6 +24,7 @@ const BASE_SUBSCRIPTION = {
 
 function seedAuth(page) {
   return page.addInitScript((user) => {
+    window.__PLAYWRIGHT_TEST_MODE__ = true;
     localStorage.setItem('serveos_token', 'test-token');
     localStorage.setItem('serveos_user', JSON.stringify(user));
   }, AUTH_USER);

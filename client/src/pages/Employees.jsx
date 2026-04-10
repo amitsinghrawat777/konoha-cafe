@@ -30,7 +30,7 @@ const ROLE_BADGE = {
 
 const AVATARS = ['\u{1F9D1}\u200D\u{1F373}', '\u{1F468}\u200D\u{1F373}', '\u{1F469}\u200D\u{1F373}', '\u{1F9D1}\u200D\u{1F4BC}', '\u{1F46E}', '\u{1F9B8}', '\u{1F9D9}', '\u{1F469}\u200D\u{1F4BC}'];
 
-const SYSTEM_ROLES = ['chef', 'counter'];
+const SYSTEM_ROLES = ['chef', 'counter', 'admin'];
 
 const defaultForm = { name: '', phone: '', email: '', role: 'waiter', salary: '', notes: '', systemAccess: false, systemEmail: '', systemPassword: '', systemRole: 'chef', systemMpin: '' };
 

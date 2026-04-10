@@ -4,6 +4,7 @@ import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 import { Save } from 'lucide-react';
 import Receipt from '../Receipt';
+import config from '../../config/env';
 
 export default function InvoiceDesigner({ cafe, setCafe, onSave, saving }) {
   const invoiceData = cafe?.invoice || {
@@ -69,7 +70,7 @@ export default function InvoiceDesigner({ cafe, setCafe, onSave, saving }) {
 
             <div>
               <label className="text-xs font-medium text-gray-500 mb-1.5 block">Logo URL (Optional)</label>
-              <Input value={form.logoUrl} onChange={e => update('logoUrl', e.target.value)} placeholder="https://domain.com/logo.png" />
+              <Input value={form.logoUrl} onChange={e => update('logoUrl', e.target.value)} placeholder={config.invoiceLogoPlaceholder} />
               <p className="text-[10px] text-gray-400 mt-1">For best results, use a monochromatic or PNG logo suitable for thermal printers.</p>
             </div>
 

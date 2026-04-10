@@ -16,8 +16,7 @@ const server = http.createServer(app);
 // Allowed origins for CORS (main client + QR ordering app)
 const allowedOrigins = [
   process.env.CLIENT_URL || 'http://localhost:5173',
-  process.env.QR_APP_URL || 'http://localhost:3001',
-  'http://localhost:3000',
+  process.env.ITADAKI_URL || 'http://localhost:3000',
 ];
 
 const io = new Server(server, {

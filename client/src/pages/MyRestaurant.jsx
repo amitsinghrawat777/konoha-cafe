@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
+import config from '../config/env';
 
 /* ── Static mock data (replace with API when ready) ── */
 const RESTAURANT = {
@@ -104,7 +105,10 @@ export default function MyRestaurant() {
         <Card className="w-64 shrink-0 overflow-hidden">
           {/* Cover */}
           <div className="h-28 bg-gradient-to-br from-amber-900 via-amber-800 to-green-900 relative overflow-hidden">
-            <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=400&q=80')] bg-cover bg-center opacity-60" />
+            <div
+              className="absolute inset-0 bg-cover bg-center opacity-60"
+              style={{ backgroundImage: `url('${config.restaurantCoverImageUrl}')` }}
+            />
             <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
           </div>
 

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
+import config from '../config/env';
 
 const SocketContext = createContext();
 
@@ -8,7 +9,7 @@ export const SocketProvider = ({ children }) => {
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
-    const s = io('http://localhost:5000', {
+    const s = io(config.socketUrl, {
       auth: { token: localStorage.getItem('serveos_token') },
       transports: ['websocket', 'polling'],
     });

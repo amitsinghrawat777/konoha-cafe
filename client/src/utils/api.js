@@ -1,7 +1,8 @@
 import axios from "axios";
+import config from "../config/env";
 
 const api = axios.create({
-  baseURL: "/api",
+  baseURL: config.apiUrl,
   headers: { "Content-Type": "application/json" },
 });
 
@@ -17,7 +18,8 @@ api.interceptors.response.use(
     if (err.response?.status === 401) {
       localStorage.removeItem("serveos_token");
       localStorage.removeItem("serveos_user");
-      window.location.href = "/login";
+      // Intentionally avoiding window.location.href to prevent hard refresh loops.
+      // AuthContext's onAuthStateChanged or React Router will handle the redirect centrally.
     }
     return Promise.reject(err);
   }

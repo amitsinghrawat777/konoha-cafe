@@ -7,9 +7,9 @@ const ROUTE_ACCESS = {
   '/menu':           ['admin', 'counter', 'chef'],
   '/clients':        ['admin', 'counter'],
   '/clients/:id':    ['admin', 'counter'],
-  '/my-restaurant':  ['admin', 'counter'],
+  '/my-restaurant':  ['admin'],
   '/profile':        ['admin', 'counter', 'chef'],
-  '/subscription-billing': ['admin', 'counter', 'chef'],
+  '/subscription-billing': ['admin'],
   '/employees':      ['admin'],
   '/inventory':      ['admin', 'counter'],
   '/reservations':   ['admin', 'counter'],
@@ -24,8 +24,8 @@ const NAV_ACCESS = {
   'Orders':        ['admin', 'counter', 'chef'],
   'Menu':          ['admin', 'counter', 'chef'],
   'Clients':       ['admin', 'counter'],
-  'My Restaurant': ['admin', 'counter'],
-  'Subscription':  ['admin', 'counter', 'chef'],
+  'My Restaurant': ['admin'],
+  'Subscription':  ['admin'],
   'Employees':     ['admin'],
   'Inventory':     ['admin', 'counter'],
   'Reservations':  ['admin', 'counter'],
@@ -50,4 +50,19 @@ export function canSeeNavItem(role, label) {
 
 export function needsMpinGate(role) {
   return MPIN_REQUIRED_ROLES.includes(role);
+}
+
+export function setMpinSession() {
+  sessionStorage.setItem('mpinVerifiedAt', Date.now().toString());
+}
+
+export function isMpinSessionValid() {
+  const verifiedAt = sessionStorage.getItem('mpinVerifiedAt');
+  if (!verifiedAt) return false;
+  const timePassed = Date.now() - parseInt(verifiedAt, 10);
+  if (timePassed < 5 * 60 * 1000) {
+    return true;
+  }
+  sessionStorage.removeItem('mpinVerifiedAt');
+  return false;
 }
