@@ -2,11 +2,16 @@
   "name": "serveos",
   "version": "1.0.0",
   "description": "ServeOS - Restaurant Management for Konoha Cafe",
+  "main": "server/server.js",
   "scripts": {
+    "start": "node server/server.js",
     "server": "cd server && npm run dev",
     "client": "cd client && npm run dev",
     "install:all": "cd server && npm install && cd ../client && npm install",
     "seed": "cd server && npm run seed"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   },
   "private": true
 }
