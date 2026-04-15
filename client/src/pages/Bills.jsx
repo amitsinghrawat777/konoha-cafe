@@ -29,7 +29,7 @@ export default function Bills() {
     try {
       const res = await api.get('/orders?limit=500');
       // Filter only finished orders for the "Bills" view
-      const history = (res.data.data || []).filter(o => ['completed', 'cancelled'].includes(o.status));
+      const history = (res.data.data || []).filter(o => ['billed', 'cancelled'].includes(o.status));
       setBills(history);
     } catch (err) { console.error(err); }
     finally { setLoading(false); }

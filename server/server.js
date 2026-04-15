@@ -3,6 +3,9 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const cors = require('cors');
+const helmet = require('helmet');
+const cookieParser = require('cookie-parser');
+const rateLimit = require('express-rate-limit');
 const connectDB = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
 const socketHandler = require('./socket/socketHandler');
@@ -31,6 +34,15 @@ const io = new Server(server, {
 socketHandler(io);
 
 // Middleware
+app.use(helmet());
+app.use(cookieParser());
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100, // Limit each IP to 100 requests per 15 mins for auth
+  message: { success: false, message: 'Too many requests from this IP, please try again after 15 minutes' }
+});
+
 app.use((req, res, next) => {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   res.setHeader('Cross-Origin-Embedder-Policy', 'unsafe-none');
@@ -73,7 +85,7 @@ app.use((req, res, next) => {
 });
 
 // Routes
-app.use('/api/auth', require('./routes/auth'));
+app.use('/api/auth', authLimiter, require('./routes/auth'));
 app.use('/api/tables', require('./routes/tables'));
 app.use('/api/floors', require('./routes/floors'));
 app.use('/api/bookings', require('./routes/bookings'));
@@ -90,6 +102,7 @@ app.use('/api/payments', require('./routes/payments'));
 app.use('/api/discounts', require('./routes/discounts'));
 app.use('/api/transactions', require('./routes/transactions'));
 app.use('/api/subscription', require('./routes/subscription'));
+app.use('/api/search', require('./routes/search'));
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', message: 'ServeOS API is running', timestamp: new Date().toISOString() });

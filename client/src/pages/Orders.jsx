@@ -16,41 +16,62 @@ const COLUMNS = [
   {
     key: 'new',
     label: 'New',
-    statuses: ['active'],
+    statuses: ['placed', 'accepted', 'active'], // legacy active
     color: '#3b82f6',
     bgLight: '#eff6ff',
   },
   {
     key: 'inprocess',
-    label: 'In process',
-    statuses: ['preparing'],
+    label: 'In Kitchen',
+    statuses: ['preparing', 'ready'],
     color: '#f97316',
     bgLight: '#fff7ed',
   },
   {
     key: 'issued',
-    label: 'Issued',
-    statuses: ['served', 'bill-requested'],
+    label: 'Serving',
+    statuses: ['served', 'bill-requested'], // legacy bill-requested
     color: '#a855f7',
     bgLight: '#faf5ff',
   },
 ];
 
-const STATUS_FLOW = {
-  active:           'preparing',
-  preparing:        'served',
-  served:           'bill-requested',
-  'bill-requested': 'completed',
-};
-
 const STATUS_LABELS = {
-  active:           'New',
+  active:           'Legacy Active',
+  placed:           'Placed',
+  accepted:         'Accepted',
   preparing:        'Preparing',
+  ready:            'Ready',
   served:           'Served',
-  'bill-requested': 'Bill Req.',
+  'bill-requested': 'Legacy Bill Req.',
+  billed:           'Billed',
   completed:        'Completed',
   cancelled:        'Cancelled',
 };
+
+// Returns allowed quick-action buttons for the user to click based on current status and role
+function getAvailableActions(status, role) {
+  const actions = [];
+  const current = status === 'active' ? 'placed' : status;
+  
+  if (current === 'placed') {
+    if (['admin', 'manager', 'counter'].includes(role)) actions.push({ label: 'Accept Order', target: 'accepted', dotClasses: 'bg-blue-500', btnClasses: 'text-blue-700 bg-blue-50 hover:bg-blue-100 hover:border-blue-300 border-blue-200' });
+  }
+  if (current === 'accepted') {
+    if (['admin', 'manager', 'chef'].includes(role)) actions.push({ label: 'Start Preparing', target: 'preparing', dotClasses: 'bg-orange-500', btnClasses: 'text-orange-700 bg-orange-50 hover:bg-orange-100 hover:border-orange-300 border-orange-200' });
+  }
+  if (current === 'preparing') {
+    if (['admin', 'manager', 'chef'].includes(role)) actions.push({ label: 'Mark Ready', target: 'ready', dotClasses: 'bg-green-500', btnClasses: 'text-green-700 bg-green-50 hover:bg-green-100 hover:border-green-300 border-green-200' });
+  }
+  if (current === 'ready') {
+    if (['admin', 'manager', 'counter', 'staff'].includes(role)) actions.push({ label: 'Mark Served', target: 'served', dotClasses: 'bg-purple-500', btnClasses: 'text-purple-700 bg-purple-50 hover:bg-purple-100 hover:border-purple-300 border-purple-200' });
+  }
+  if (current === 'served' || current === 'bill-requested') {
+    if (['admin', 'manager', 'counter', 'staff'].includes(role)) actions.push({ label: 'Bill Order', target: 'billed', dotClasses: 'bg-emerald-500', btnClasses: 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 hover:border-emerald-300 border-emerald-200' });
+  }
+  
+  return actions;
+}
 
 /* Avatar initials helper */
 function Avatar({ name = '?', size = 30 }) {
@@ -67,15 +88,22 @@ function Avatar({ name = '?', size = 30 }) {
 }
 
 function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdit, onInitiateCheckout }) {
-  const elapsed   = Math.floor((Date.now() - new Date(order.createdAt)) / 60000);
-  const next      = STATUS_FLOW[order.status];
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    // Re-render to update the elapsed timer every 30 seconds
+    const interval = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const elapsed = Math.max(0, Math.floor((now - new Date(order.createdAt)) / 60000));
+  const availableActions = getAvailableActions(order.status, role);
   const [menu, setMenu] = useState(false);
   const [paying, setPaying] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const canManage = role !== 'chef';
-  const showPayBtn = (['bill-requested'].includes(order.status) || order.paymentStatus === 'partial')
-    && order.paymentStatus !== 'paid';
+  const showPayBtn = (order.status === 'served' || order.status === 'bill-requested' || order.status === 'billed' || order.paymentStatus === 'partial')
+    && order.paymentStatus !== 'paid' && role !== 'chef';
 
   const handleStatusClick = async (e, status, paymentMethod) => {
     e.stopPropagation();
@@ -85,6 +113,20 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
     setUpdating(false);
     setMenu(false);
   };
+
+  // Compute timer classes for prioritization warnings
+  let timerClasses = 'text-gray-400';
+  let timerIconColor = 'text-gray-500';
+  
+  if (['placed', 'accepted', 'preparing'].includes(order.status)) {
+    if (elapsed >= 30) {
+      timerClasses = 'text-white font-bold bg-red-600 px-1.5 py-0.5 rounded shadow-sm animate-pulse';
+      timerIconColor = 'text-white';
+    } else if (elapsed >= 15) {
+      timerClasses = 'text-orange-700 font-bold bg-orange-100 px-1.5 py-0.5 rounded';
+      timerIconColor = 'text-orange-500';
+    }
+  }
 
   return (
     <div 
@@ -99,9 +141,12 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
           <div>
             <p className="text-xs text-gray-400">Order No. <span className="font-semibold text-gray-700">{order.orderNumber || order._id?.slice(-4)}</span></p>
             <p className="text-xs text-gray-500 flex items-center gap-1 mt-0.5">
-              <Clock size={10} /> {new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-              <span className="text-gray-300 ml-1">·</span>
-              <span className="text-gray-400">{elapsed}m ago</span>
+               {new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+              <span className="text-gray-300 ml-1 mr-1">·</span>
+              <span className={`inline-flex items-center gap-1 ${timerClasses}`}>
+                <Clock size={10} className={timerIconColor} /> 
+                <span>{elapsed}m ago</span>
+              </span>
             </p>
           </div>
         </div>
@@ -122,33 +167,22 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
                 </div>
               ) : (
                 <>
-                  {next && (
-                    <button onClick={(e) => {
-                        if (next === 'bill-requested') {
+                  {availableActions.map((action, idx) => (
+                    <button key={idx} onClick={(e) => {
+                        if (action.target === 'billed') {
                           e.stopPropagation();
                           onInitiateCheckout(order, 'bill-request');
                           setMenu(false);
                         } else {
-                          handleStatusClick(e, next);
+                          handleStatusClick(e, action.target);
                         }
                       }}
                       disabled={updating}
-                      className="w-full text-left px-3 py-2.5 text-xs font-semibold hover:bg-green-50 text-gray-700 flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-                      {updating ? <Loader2 size={12} className="animate-spin text-green-600" /> : <span className="w-1.5 h-1.5 rounded-full bg-green-500 inline-block" />}
-                      Mark as {STATUS_LABELS[next]}
+                      className="w-full text-left px-3 py-2.5 text-xs font-semibold hover:bg-gray-50 text-gray-700 flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                      {updating ? <Loader2 size={12} className="animate-spin text-gray-600" /> : <span className={`w-1.5 h-1.5 rounded-full ${action.dotClasses} inline-block`} />}
+                      {action.label}
                     </button>
-                  )}
-                  {/* Complete Order shortcut for paid orders */}
-                  {order.paymentStatus === 'paid' && order.status !== 'completed' && canManage && (
-                    <button
-                      onClick={(e) => { handleStatusClick(e, 'completed'); }}
-                      disabled={updating}
-                      className="w-full text-left px-3 py-2.5 text-xs font-semibold hover:bg-green-50 text-green-700 flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed border-b border-gray-100"
-                    >
-                      {updating ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-                      Complete & close table
-                    </button>
-                  )}
+                  ))}
                   {canManage && (
                     <button onClick={(e) => { e.stopPropagation(); setConfirmCancel(true); }}
                       className="w-full text-left px-3 py-2 text-xs font-semibold hover:bg-red-50 text-red-600 transition-colors mt-0.5 border-t border-gray-100">
@@ -193,7 +227,7 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
       )}
 
       {/* Client info */}
-      <div className="flex items-center justify-between pt-2 border-t border-[#f3f4f6]">
+        <div className="flex items-center justify-between pt-2 border-t border-[#f3f4f6]">
         <div className="flex items-center gap-2">
           <Avatar name={order.clientId?.name || order.notes || 'Guest'} size={28} />
           <div>
@@ -205,36 +239,25 @@ function OrderCard({ order, onStatusUpdate, onCancel, onPayRazorpay, role, onEdi
             )}
           </div>
         </div>
-        {next && order.status !== 'bill-requested' && (
+        
+        {availableActions.length > 0 && order.status !== 'billed' && (
           <button
             onClick={(e) => {
-              if (next === 'bill-requested') {
+              const primaryAction = availableActions[0];
+              if (primaryAction.target === 'billed') {
                 e.stopPropagation();
                 onInitiateCheckout(order);
               } else {
-                handleStatusClick(e, next);
+                handleStatusClick(e, primaryAction.target);
               }
             }}
             disabled={updating}
             className={`text-[10px] font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all shadow-sm active:scale-95 border ${
-              updating ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed' : 'text-green-700 bg-green-50 hover:bg-green-100 hover:border-green-300 border-green-200 cursor-pointer'
+              updating ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed' : `${availableActions[0].btnClasses} cursor-pointer`
             }`}
           >
             {updating ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />}
-            {updating ? 'Updating...' : STATUS_LABELS[next]}
-          </button>
-        )}
-        {/* Complete Order — paid orders can skip to completed directly */}
-        {order.paymentStatus === 'paid' && order.status !== 'completed' && canManage && (
-          <button
-            onClick={(e) => { e.stopPropagation(); handleStatusClick(e, 'completed'); }}
-            disabled={updating}
-            className={`text-[10px] font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all shadow-sm active:scale-95 border ${
-              updating ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed' : 'text-green-700 bg-green-100 hover:bg-green-200 border-green-300 cursor-pointer'
-            }`}
-          >
-            {updating ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />}
-            {updating ? 'Updating...' : 'Complete Order'}
+            {updating ? 'Updating...' : availableActions[0].label}
           </button>
         )}
         {showPayBtn && (
@@ -287,6 +310,11 @@ export default function Orders() {
   const { user } = useAuth();
   const canManage = user?.role !== 'chef';
 
+  const [viewMode, setViewMode] = useState(
+    user?.role === 'chef' ? 'kitchen' : 
+    (user?.role === 'waiter' || user?.role === 'staff') ? 'waiter' : 'all'
+  );
+
   const openNewOrderModal = useCallback(() => {
     setEditingOrder(null);
     setActiveTab('active');
@@ -318,10 +346,36 @@ export default function Orders() {
 
   useEffect(() => {
     if (!socket) return;
-    socket.on('orderCreated', fetchOrders);
-    socket.on('orderUpdated', fetchOrders);
-    return () => { socket.off('orderCreated', fetchOrders); socket.off('orderUpdated', fetchOrders); };
-  }, [socket, fetchOrders]);
+    
+    // Handle full re-fetches or full object replacement
+    socket.on('orderCreated', (newOrder) => {
+        // Only fetch orders if we don't handle local push (which we do now!)
+        setOrders(prev => {
+             if (prev.find(o => o._id === newOrder._id)) return prev;
+             return [...prev, newOrder];
+        });
+    });
+    
+    socket.on('orderUpdated', (updatedOrder) => {
+        setOrders(prev => prev.map(o => o._id === updatedOrder._id ? updatedOrder : o));
+    });
+
+    // Handle lightweight status patches
+    socket.on('orderStatusUpdated', ({ orderId, status, statusTimestamps, paymentStatus }) => {
+        setOrders(prev => prev.map(o => {
+            if (o._id === orderId) {
+                return { ...o, status, statusTimestamps: statusTimestamps || o.statusTimestamps, paymentStatus: paymentStatus || o.paymentStatus };
+            }
+            return o;
+        }));
+    });
+
+    return () => { 
+        socket.off('orderCreated'); 
+        socket.off('orderUpdated');
+        socket.off('orderStatusUpdated');
+    };
+  }, [socket]);
 
   useEffect(() => {
     if (!canManage || !location.state?.openNewOrder) return;
@@ -365,8 +419,8 @@ export default function Orders() {
       )
     : orders;
     
-  const activeOrders = searchFiltered.filter(o => !['completed', 'cancelled'].includes(o.status));
-  const historyOrders = searchFiltered.filter(o => ['completed', 'cancelled'].includes(o.status));
+  const activeOrders = searchFiltered.filter(o => !['billed', 'cancelled'].includes(o.status));
+  const historyOrders = searchFiltered.filter(o => ['billed', 'cancelled'].includes(o.status));
 
   return (
     <div className="space-y-5 h-full flex flex-col">
@@ -392,6 +446,34 @@ export default function Orders() {
               History ({historyOrders.length})
             </button>
           </div>
+          {activeTab === 'active' && (
+            <div className="hidden lg:flex bg-gray-100 p-1 rounded-lg ml-2">
+              <button
+                onClick={() => setViewMode('all')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
+                  viewMode === 'all' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                All
+              </button>
+              <button
+                onClick={() => setViewMode('kitchen')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
+                  viewMode === 'kitchen' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                Kitchen
+              </button>
+              <button
+                onClick={() => setViewMode('waiter')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
+                  viewMode === 'waiter' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                Waiter
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -419,7 +501,13 @@ export default function Orders() {
       ) : activeTab === 'active' ? (
         <div className="flex gap-4 overflow-x-auto pb-2 flex-1" style={{ minHeight: 'calc(100vh - 180px)' }}>
           {COLUMNS.map(col => {
-            const colOrders = activeOrders.filter(o => col.statuses.includes(o.status));
+            // Role-based view filtering
+            if (viewMode === 'kitchen' && !['new', 'inprocess'].includes(col.key)) return null;
+            if (viewMode === 'waiter' && !['inprocess', 'serving'].includes(col.key)) return null;
+
+            const colOrders = activeOrders
+              .filter(o => col.statuses.includes(o.status))
+              .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)); // Prioritize older orders at the top
             return (
               <div key={col.key} className="flex flex-col min-w-[280px] max-w-[300px] flex-1">
                 {/* Column header */}

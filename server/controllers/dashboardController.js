@@ -23,7 +23,7 @@ exports.getDashboardStats = async (req, res) => {
       weeklyOrderCollection,
     ] = await Promise.all([
       Order.aggregate([
-        { $match: { createdAt: { $gte: today, $lt: tomorrow }, status: 'completed' } },
+        { $match: { createdAt: { $gte: today, $lt: tomorrow }, status: 'billed' } },
         { $group: { _id: null, total: { $sum: '$total' }, count: { $sum: 1 } } },
       ]),
       Order.countDocuments({ createdAt: { $gte: today, $lt: tomorrow } }),
@@ -47,7 +47,7 @@ exports.getDashboardStats = async (req, res) => {
       ]),
       // Fallback: completed orders grouped by weekday + paymentMethod
       Order.aggregate([
-        { $match: { createdAt: { $gte: thisWeekStart }, status: 'completed' } },
+        { $match: { createdAt: { $gte: thisWeekStart }, status: 'billed' } },
         {
           $group: {
             _id: { day: { $dayOfWeek: '$createdAt' }, method: '$paymentMethod' },
@@ -113,7 +113,7 @@ exports.getRevenueChart = async (req, res) => {
     startDate.setDate(startDate.getDate() - days);
     startDate.setHours(0, 0, 0, 0);
     const revenue = await Order.aggregate([
-      { $match: { createdAt: { $gte: startDate }, status: 'completed' } },
+      { $match: { createdAt: { $gte: startDate }, status: 'billed' } },
       {
         $group: {
           _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },

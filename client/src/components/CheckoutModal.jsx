@@ -84,14 +84,15 @@ export default function CheckoutModal({ isOpen, onClose, order, onPaymentComplet
     if (!order) return;
     setPaying(true);
     try {
-      // First, update order with discount if applied
-      if (appliedDiscount) {
-         await api.put(`/orders/${order._id}`, {
-           discount: discountAmount,
-           appliedDiscount: appliedDiscount._id,
-           total: rawTotal
-         });
-      }
+      // Update the order with discount and new status
+      await api.put(`/orders/${order._id}`, {
+        ...(appliedDiscount && {
+          discount: discountAmount,
+          appliedDiscount: appliedDiscount._id,
+        }),
+        total: rawTotal,
+        status: 'billed'
+      });
 
       const res = await api.post('/transactions', {
         orderId: order._id,
@@ -126,13 +127,15 @@ export default function CheckoutModal({ isOpen, onClose, order, onPaymentComplet
     if (!order) return;
     setPaying(true);
     try {
-      if (appliedDiscount) {
-         await api.put(`/orders/${order._id}`, {
-           discount: discountAmount,
-           appliedDiscount: appliedDiscount._id,
-           total: rawTotal
-         });
-      }
+      // Update the order with discount and new status
+      await api.put(`/orders/${order._id}`, {
+        ...(appliedDiscount && {
+          discount: discountAmount,
+          appliedDiscount: appliedDiscount._id,
+        }),
+        total: rawTotal,
+        status: 'billed'
+      });
 
       const keyRes = await api.get('/payments/key');
       const createRes = await api.post('/payments/create-order', {
@@ -417,7 +420,7 @@ export default function CheckoutModal({ isOpen, onClose, order, onPaymentComplet
             <Check size={32} />
           </div>
           <h2 className="text-2xl font-bold text-gray-900 mb-2">Payment Successful!</h2>
-          <p className="text-gray-500 mb-6">Order #{paidOrder?.orderNumber} has been completed.</p>
+          <p className="text-gray-500 mb-6">Order #{paidOrder?.orderNumber} has been billed.</p>
           
           <div className="bg-gray-50 rounded-xl p-4 mb-6 border border-gray-100 mx-auto max-w-sm">
              <div className="hidden">

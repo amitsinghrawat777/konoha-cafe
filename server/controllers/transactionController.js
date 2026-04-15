@@ -67,11 +67,13 @@ exports.createTransaction = async (req, res) => {
       order.items.forEach(item => { if (item.isPaid === false) item.isPaid = true; });
       order.paidAmount = order.total;  // Full total is now covered
       order.paymentStatus = 'paid';
+      order.status = 'billed';
     } else {
       // Full payment
       order.items.forEach(item => { item.isPaid = true; });
       order.paidAmount = order.total;
       order.paymentStatus = 'paid';
+      order.status = 'billed';
     }
 
     order.paymentMethod = method;

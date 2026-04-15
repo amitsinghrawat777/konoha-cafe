@@ -1,5 +1,11 @@
 const mongoose = require('mongoose');
 
+const counterSchema = new mongoose.Schema({
+  _id: { type: String, required: true },
+  seq: { type: Number, default: 0 }
+});
+const Counter = mongoose.models.Counter || mongoose.model('Counter', counterSchema);
+
 const orderItemSchema = new mongoose.Schema({
   menuItemId: { type: mongoose.Schema.Types.ObjectId, ref: 'MenuItem', required: false },
   inventoryItemId: { type: mongoose.Schema.Types.ObjectId, ref: 'InventoryItem', required: false },
@@ -25,10 +31,19 @@ const orderSchema = new mongoose.Schema({
   total: { type: Number, default: 0 },
   status: {
     type: String,
-    enum: ['active', 'preparing', 'served', 'bill-requested', 'completed', 'cancelled'],
-    default: 'active',
+    enum: ['placed', 'accepted', 'preparing', 'ready', 'served', 'billed', 'cancelled'],
+    default: 'placed',
   },
-  paymentStatus: { type: String, enum: ['pending', 'paid', 'refunded'], default: 'pending' },
+  statusTimestamps: {
+    placedAt: { type: Date, default: Date.now },
+    acceptedAt: { type: Date },
+    preparingAt: { type: Date },
+    readyAt: { type: Date },
+    servedAt: { type: Date },
+    billedAt: { type: Date },
+    cancelledAt: { type: Date },
+  },
+  paymentStatus: { type: String, enum: ['pending', 'paid', 'refunded', 'partial'], default: 'pending' },
   paymentMethod: { type: String, enum: ['cash', 'card', 'upi', 'razorpay'], default: 'cash' },
   razorpayOrderId: { type: String, default: '' },
   razorpayPaymentId: { type: String, default: '' },
@@ -39,8 +54,34 @@ const orderSchema = new mongoose.Schema({
 
 orderSchema.pre('save', async function (next) {
   if (this.isNew && !this.orderNumber) {
-    const count = await mongoose.model('Order').countDocuments();
-    this.orderNumber = `ORD-${String(count + 1).padStart(4, '0')}`;
+    let counter = await Counter.findById('orderId');
+    if (!counter) {
+      // Find the highest existing order
+      const orders = await mongoose.model('Order').find({}, 'orderNumber').exec();
+      let maxNum = 0;
+      orders.forEach(o => {
+        if (o.orderNumber) {
+          const match = o.orderNumber.match(/\d+$/);
+          if (match) {
+            const num = parseInt(match[0], 10);
+            if (num > maxNum) maxNum = num;
+          }
+        }
+      });
+      // Initialize the Counter lazily safely
+      try {
+        await Counter.create({ _id: 'orderId', seq: maxNum });
+      } catch (e) {
+        // If it was created concurrently between find and create, ignore error
+      }
+    }
+
+    const updatedCounter = await Counter.findByIdAndUpdate(
+      { _id: 'orderId' },
+      { $inc: { seq: 1 } },
+      { new: true, upsert: true }
+    );
+    this.orderNumber = `ORD-${String(updatedCounter.seq).padStart(4, '0')}`;
   }
   next();
 });

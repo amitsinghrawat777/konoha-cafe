@@ -1,5 +1,12 @@
 const User = require('../models/User');
 const Subscription = require('../models/Subscription');
+const jwt = require('jsonwebtoken');
+
+const generateTokens = (user) => {
+  const accessToken = jwt.sign({ id: user._id, role: user.role }, process.env.JWT_ACCESS_SECRET || 'secret', { expiresIn: '15m' });
+  const refreshToken = jwt.sign({ id: user._id }, process.env.JWT_REFRESH_SECRET || 'refresh_secret', { expiresIn: '7d' });
+  return { accessToken, refreshToken };
+};
 
 const isLiveSubscriptionStatus = (status) => ['active', 'trialing', 'past_due'].includes(status);
 
@@ -81,12 +88,22 @@ exports.syncUser = async (req, res) => {
       }
     }
 
-    const token = req.headers.authorization && req.headers.authorization.startsWith('Bearer')
-      ? req.headers.authorization.split(' ')[1]
-      : '';
+    const ALLOWED_ROLES = ['admin', 'manager', 'counter', 'chef'];
+    if (!ALLOWED_ROLES.includes(user.role)) {
+      return res.status(403).json({ success: false, message: 'Account pending approval. Please contact an admin.' });
+    }
+
+    const { accessToken, refreshToken } = generateTokens(user);
+
+    res.cookie('serveos_refresh', refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+    });
 
     const subscription = await getSubscriptionSnapshot();
-    res.json({ success: true, token, user: serializeAuthUser(user, subscription) });
+    res.json({ success: true, token: accessToken, user: serializeAuthUser(user, subscription) });
   } catch (error) {
     console.error('Sync error:', error);
     res.status(500).json({ success: false, message: error.message });
@@ -180,4 +197,47 @@ exports.removeMpin = async (req, res) => {
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
   }
+};
+
+exports.refresh = async (req, res) => {
+  try {
+    const token = req.cookies.serveos_refresh;
+    if (!token) return res.status(401).json({ success: false, message: 'Refresh token not found' });
+
+    jwt.verify(token, process.env.JWT_REFRESH_SECRET || 'refresh_secret', async (err, decoded) => {
+      if (err) return res.status(403).json({ success: false, message: 'Invalid refresh token' });
+
+      // We explicitly check DB to ensure user is not deleted or banned
+      const user = await User.findById(decoded.id);
+      if (!user) return res.status(401).json({ success: false, message: 'User not found' });
+
+      const ALLOWED_ROLES = ['admin', 'manager', 'counter', 'chef'];
+      if (!ALLOWED_ROLES.includes(user.role)) {
+        return res.status(403).json({ success: false, message: 'Account pending approval. Please contact an admin.' });
+      }
+
+      const tokens = generateTokens(user);
+
+      res.cookie('serveos_refresh', tokens.refreshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'strict',
+        maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+      });
+
+      res.json({ success: true, token: tokens.accessToken });
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+exports.logout = (req, res) => {
+  res.cookie('serveos_refresh', '', {
+    httpOnly: true,
+    expires: new Date(0),
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict'
+  });
+  res.json({ success: true, message: 'Logged out successfully' });
 };

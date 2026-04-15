@@ -108,14 +108,67 @@ exports.createOrder = async (req, res) => {
   } catch (err) { res.status(400).json({ success: false, message: err.message }); }
 };
 
+const validTransitions = {
+  placed: ['accepted', 'cancelled'],
+  accepted: ['preparing', 'cancelled'],
+  preparing: ['ready', 'cancelled'],
+  ready: ['served', 'cancelled'],
+  served: ['billed'],
+  billed: [],
+  cancelled: [],
+};
+
+const allowedStatusByRole = {
+  admin: ['placed', 'accepted', 'preparing', 'ready', 'served', 'billed', 'cancelled'],
+  manager: ['placed', 'accepted', 'preparing', 'ready', 'served', 'billed', 'cancelled'],
+  counter: ['placed', 'accepted', 'ready', 'served', 'billed', 'cancelled'],
+  staff: ['placed', 'served', 'billed'],
+  chef: ['preparing', 'ready']
+};
+
 exports.updateOrder = async (req, res) => {
   try {
     const oldOrder = await Order.findById(req.params.id);
     if (!oldOrder) return res.status(404).json({ success: false, message: 'Order not found' });
     
+    // STATE MACHINE VALIDATION
+    if (req.body.status && req.body.status !== oldOrder.status) {
+      if (!req.user || !req.user.role) {
+        return res.status(403).json({ success: false, message: 'Unauthorized: User role not found' });
+      }
+
+      const role = req.user.role;
+      const currentStatus = oldOrder.status;
+      const proposedStatus = req.body.status;
+      
+      // 1. Role Authorization validation
+      const allowedForRole = allowedStatusByRole[role] || [];
+      if (!allowedForRole.includes(proposedStatus)) {
+         return res.status(403).json({ 
+           success: false, 
+           message: `Role '${role}' is not authorized to transition order to '${proposedStatus}'` 
+         });
+      }
+
+      // 2. Strict Workflow validation
+      const allowedNextStates = validTransitions[currentStatus] || [];
+      if (!allowedNextStates.includes(proposedStatus) && currentStatus !== 'active' && currentStatus !== 'completed' && currentStatus !== 'bill-requested') {
+        return res.status(400).json({ 
+          success: false, 
+          message: `Invalid state transition from '${currentStatus}' to '${proposedStatus}'` 
+        });
+      }
+
+      // Update timestamps atomically
+      // By using dot notation, Mongoose will do a granular $set 
+      // without overwriting other timestamp keys
+      req.body[`statusTimestamps.${proposedStatus}At`] = new Date();
+      delete req.body.statusTimestamps;
+    }
+
     const wasAlreadyCancelled = oldOrder.status === 'cancelled';
     const isNowCancelled = req.body.status === 'cancelled';
-    const wasAlreadyCompleted = oldOrder.status === 'completed';
+    const wasAlreadyCompleted = oldOrder.status === 'billed' || oldOrder.status === 'completed' || oldOrder.paymentStatus === 'paid';
 
     let isCartChanged = false;
     if (req.body.items && !isNowCancelled && !wasAlreadyCancelled) {
@@ -161,7 +214,15 @@ exports.updateOrder = async (req, res) => {
       }
     }
 
-    const order = await Order.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    // Build atomic update payload to prevent concurrency overwrites
+    const atomicUpdate = { $set: {} };
+    for (const key in req.body) {
+        if (typeof req.body[key] !== 'undefined') {
+            atomicUpdate.$set[key] = req.body[key];
+        }
+    }
+
+    const order = await Order.findByIdAndUpdate(req.params.id, atomicUpdate, { new: true });
     
     if (isCartChanged) {
       // Deduct new items
@@ -222,7 +283,7 @@ exports.updateOrder = async (req, res) => {
       }
     }
 
-    if (!wasAlreadyCompleted && order.status === 'completed') {
+    if (!wasAlreadyCompleted && (order.status === 'billed' || order.status === 'completed' || order.paymentStatus === 'paid')) {
       if (order.tableId) {
         await Table.findByIdAndUpdate(order.tableId, { status: 'free', currentOrderId: null });
         req.io.emit('tableStatusChanged', { tableId: order.tableId, status: 'free' });
@@ -231,7 +292,18 @@ exports.updateOrder = async (req, res) => {
         await Client.findByIdAndUpdate(order.clientId, { $inc: { totalVisits: 1, totalSpent: order.total }, lastVisit: new Date() });
       }
     }
-    req.io.emit('orderUpdated', order);
+
+    // Shrink WebSocket payload to orderId and newState when only status changes
+    if (req.body.status && req.body.status !== oldOrder.status && !isCartChanged) {
+        req.io.emit('orderStatusUpdated', {
+            orderId: order._id,
+            status: order.status,
+            statusTimestamps: order.statusTimestamps,
+            paymentStatus: order.paymentStatus
+        });
+    } else {
+        req.io.emit('orderUpdated', order);
+    }
     res.json({ success: true, data: order });
   } catch (err) { res.status(400).json({ success: false, message: err.message }); }
 };
@@ -354,7 +426,7 @@ exports.getOrderStats = async (req, res) => {
     const today = new Date(); today.setHours(0,0,0,0);
     const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
     const stats = await Order.aggregate([
-      { $match: { createdAt: { $gte: today, $lt: tomorrow }, status: 'completed' } },
+      { $match: { createdAt: { $gte: today, $lt: tomorrow }, status: 'billed' } },
       { $group: { _id: null, totalRevenue: { $sum: '$total' }, totalOrders: { $sum: 1 }, avgOrderValue: { $avg: '$total' } } }
     ]);
     res.json({ success: true, data: stats[0] || { totalRevenue: 0, totalOrders: 0, avgOrderValue: 0 } });

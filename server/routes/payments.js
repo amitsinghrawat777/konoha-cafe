@@ -3,6 +3,8 @@ const router  = express.Router();
 const crypto  = require("crypto");
 const Razorpay = require("razorpay");
 const Order   = require("../models/Order");
+const Table   = require("../models/Table");
+const Client  = require("../models/Client");
 const { protect } = require("../middleware/auth");
 
 const razorpay = new Razorpay({
@@ -19,6 +21,22 @@ async function markExtensionPaid(order) {
   });
   order.paidAmount = order.total;
   order.paymentStatus = 'paid';
+  order.status = 'billed';
+}
+
+async function handleTableFreeing(order, io) {
+  if (order.paymentStatus === 'paid' || order.status === 'billed') {
+    if (order.tableId) {
+      await Table.findByIdAndUpdate(order.tableId, { status: 'free', currentOrderId: null });
+      if (io) {
+        io.emit('tableStatusChanged', { tableId: order.tableId, status: 'free' });
+      }
+    }
+    // Also update client visits
+    if (order.clientId) {
+      await Client.findByIdAndUpdate(order.clientId, { $inc: { totalVisits: 1, totalSpent: order.total }, lastVisit: new Date() });
+    }
+  }
 }
 
 // ─── Public routes (customer-facing from Itadaki) ────────────────
@@ -103,6 +121,8 @@ router.post("/customer-verify", async (req, res) => {
     order.razorpayPaymentId = razorpay_payment_id;
     await order.save();
 
+    await handleTableFreeing(order, req.io);
+
     await Transaction.create({
       orderId: order._id,
       orderNumber: order.orderNumber,
@@ -136,6 +156,9 @@ router.post("/mark-extension-paid", async (req, res) => {
     }
     await markExtensionPaid(order);
     await order.save();
+    
+    await handleTableFreeing(order, req.io);
+
     if (req.io) req.io.emit("orderUpdated", order.toJSON());
     res.json({ success: true, data: order.toJSON() });
   } catch (err) {
@@ -195,12 +218,15 @@ router.post("/verify", async (req, res) => {
       order.items.forEach(item => { item.isPaid = true; });
       order.paidAmount = order.total;
       order.paymentStatus = 'paid';
+      order.status = 'billed';
     }
 
     order.paymentMethod = 'razorpay';
     order.razorpayOrderId = razorpay_order_id;
     order.razorpayPaymentId = razorpay_payment_id;
     await order.save();
+
+    await handleTableFreeing(order, req.io);
 
     const Transaction = require("../models/Transaction");
     const txn = await Transaction.create({
