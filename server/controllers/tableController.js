@@ -1,4 +1,28 @@
 const Table = require('../models/Table');
+const Order = require('../models/Order');
+
+const ACTIVE_ORDER_STATUS_FILTER = { $nin: ['billed', 'cancelled', 'completed'] };
+
+async function hasActiveOrderForTable(tableId) {
+  const activeOrder = await Order.findOne({ tableId, status: ACTIVE_ORDER_STATUS_FILTER }).select('_id');
+  return !!activeOrder;
+}
+
+async function validateTableStatusChange(tableId, status) {
+  if (!status || (status !== 'free' && status !== 'occupied')) return { ok: true };
+
+  const hasActiveOrder = await hasActiveOrderForTable(tableId);
+
+  if (status === 'free' && hasActiveOrder) {
+    return { ok: false, message: 'Cannot mark table as free while there is an active order.' };
+  }
+
+  if (status === 'occupied' && !hasActiveOrder) {
+    return { ok: false, message: 'Cannot mark table as occupied without an active order.' };
+  }
+
+  return { ok: true };
+}
 
 exports.getTables = async (req, res) => {
   try {
@@ -38,6 +62,12 @@ exports.updateTable = async (req, res) => {
   try {
     // Remove immutable/server-managed fields from body to avoid conflicts
     const { _id, __v, createdAt, updatedAt, ...updateData } = req.body;
+
+    const statusCheck = await validateTableStatusChange(req.params.id, updateData.status);
+    if (!statusCheck.ok) {
+      return res.status(400).json({ success: false, message: statusCheck.message });
+    }
+
     const table = await Table.findByIdAndUpdate(req.params.id, updateData, { new: true, runValidators: true });
     if (!table) return res.status(404).json({ success: false, message: 'Table not found' });
     req.io.emit('tableUpdated', table);
@@ -47,6 +77,12 @@ exports.updateTable = async (req, res) => {
     if (err.code === 11000 && err.keyPattern?.number) {
       try {
         const { number, _id, __v, createdAt, updatedAt, ...rest } = req.body;
+
+        const statusCheck = await validateTableStatusChange(req.params.id, rest.status);
+        if (!statusCheck.ok) {
+          return res.status(400).json({ success: false, message: statusCheck.message });
+        }
+
         const table = await Table.findByIdAndUpdate(req.params.id, rest, { new: true, runValidators: true });
         if (!table) return res.status(404).json({ success: false, message: 'Table not found' });
         req.io.emit('tableUpdated', table);
@@ -61,15 +97,9 @@ exports.updateTableStatus = async (req, res) => {
   try {
     const { status } = req.body;
 
-    if (status === 'free') {
-      const Order = require('../models/Order');
-      const activeOrder = await Order.findOne({
-        tableId: req.params.id,
-        status: { $nin: ['completed', 'cancelled'] }
-      });
-      if (activeOrder) {
-        return res.status(400).json({ success: false, message: 'Cannot mark table as free while there is an active order.' });
-      }
+    const statusCheck = await validateTableStatusChange(req.params.id, status);
+    if (!statusCheck.ok) {
+      return res.status(400).json({ success: false, message: statusCheck.message });
     }
 
     const table = await Table.findByIdAndUpdate(req.params.id, { status }, { new: true });
